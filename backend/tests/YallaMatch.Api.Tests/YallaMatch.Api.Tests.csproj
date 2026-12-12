@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\YallaMatch.Api\YallaMatch.Api.csproj" />
+    <ProjectReference Include="..\..\src\YallaMatch.Application\YallaMatch.Application.csproj" />
+    <ProjectReference Include="..\..\src\YallaMatch.Contracts\YallaMatch.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\YallaMatch.Domain\YallaMatch.Domain.csproj" />
+    <ProjectReference Include="..\..\src\YallaMatch.Infrastructure\YallaMatch.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
