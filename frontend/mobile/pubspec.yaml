@@ -27,6 +27,7 @@ dependencies:
   permission_handler: ^11.4.0
   image_picker: ^1.2.4
   flutter_local_notifications: ^17.2.4
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

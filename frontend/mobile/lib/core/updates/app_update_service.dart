@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
-import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
 class AppUpdateService {
   static bool _checkedThisSession = false;
@@ -61,7 +60,6 @@ class AppUpdateService {
 
       await showLiquidGlassDialog<void>(
         context: context,
-        barrierDismissible: !mustUpdate,
         child: PopScope(
           canPop: !mustUpdate,
           child: Column(
