@@ -18,7 +18,7 @@ class NotificationService {
     try {
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
       const initSettings = InitializationSettings(android: androidInit);
-      await _plugin.initialize(settings: initSettings);
+      await _plugin.initialize(initSettings);
 
       const channel = AndroidNotificationChannel(
         'yalla_match_updates',
@@ -102,6 +102,6 @@ class NotificationService {
       icon: '@mipmap/ic_launcher',
     );
     const details = NotificationDetails(android: androidDetails);
-    await _plugin.show(id: id, title: title, body: body, notificationDetails: details);
+    await _plugin.show(id, title, body, details);
   }
 }
