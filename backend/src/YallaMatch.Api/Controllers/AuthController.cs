@@ -418,7 +418,7 @@ public sealed class AuthController(
 
     public sealed record VerifyEmailRequest(string Email, string Code);
     public sealed record ResendVerificationRequest(string Email);
-    public sealed record GoogleLoginRequest(string IdToken);
+    public sealed record GoogleLoginRequest(string? IdToken = null, string? AccessToken = null);
 
     [HttpPost("customer/verify-email")]
     [EnableRateLimiting("auth")]
@@ -475,12 +475,23 @@ public sealed class AuthController(
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> GoogleCustomerLogin([FromBody] GoogleLoginRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.IdToken))
-            return BadRequest(new { message = "Google ID token is required." });
+        if (string.IsNullOrWhiteSpace(request.IdToken) && string.IsNullOrWhiteSpace(request.AccessToken))
+            return BadRequest(new { message = "Google token is required." });
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        var resp = await http.GetAsync(
-            $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(request.IdToken.Trim())}", ct);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        HttpResponseMessage resp;
+        if (!string.IsNullOrWhiteSpace(request.IdToken))
+        {
+            resp = await http.GetAsync(
+                $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(request.IdToken.Trim())}", ct);
+        }
+        else
+        {
+            using var reqMsg = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
+            reqMsg.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", request.AccessToken!.Trim());
+            resp = await http.SendAsync(reqMsg, ct);
+        }
+
         if (!resp.IsSuccessStatusCode)
             return Unauthorized(new { message = "تعذر التحقق من حساب جوجل." });
 
@@ -490,7 +501,8 @@ public sealed class AuthController(
         var name = root.TryGetProperty("name", out var nm) ? nm.GetString()?.Trim() : null;
         var sub = root.TryGetProperty("sub", out var sb) ? sb.GetString()?.Trim() : null;
         var emailVerified = root.TryGetProperty("email_verified", out var ev) &&
-                            string.Equals(ev.GetString(), "true", StringComparison.OrdinalIgnoreCase);
+                            (ev.ValueKind == JsonValueKind.True ||
+                             (ev.ValueKind == JsonValueKind.String && string.Equals(ev.GetString(), "true", StringComparison.OrdinalIgnoreCase)));
 
         if (string.IsNullOrWhiteSpace(email) || !emailVerified)
             return Unauthorized(new { message = "يجب أن يكون بريد جوجل مفعلاً." });

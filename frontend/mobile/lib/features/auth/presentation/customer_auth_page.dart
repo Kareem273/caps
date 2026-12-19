@@ -148,11 +148,13 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       }
       final auth = await account.authentication;
       final idToken = auth.idToken;
-      if (idToken == null || idToken.isEmpty) {
+      final accessToken = auth.accessToken;
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
         throw Exception(
           AppLanguageManager.isArabic
-              ? 'تعذر الحصول على رمز Google ID Token. تأكد من إعداد Google OAuth Client ID.'
-              : 'Could not retrieve Google ID token. Configure your Google OAuth Client ID.',
+              ? 'تعذر الحصول على رمز Google Sign-In. تأكد من إعداد Google OAuth.'
+              : 'Could not retrieve Google Sign-In token. Configure your Google OAuth.',
         );
       }
 
@@ -160,6 +162,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       final result = await ApiService.loginWithGoogle(
         customerSessionId: guestSession,
         idToken: idToken,
+        accessToken: accessToken,
       );
       final profile = CustomerAuthProfile(
         id: result['id']?.toString() ?? '',

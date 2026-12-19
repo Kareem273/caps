@@ -1311,7 +1311,8 @@ class ApiService {
 
   static Future<Map<String, dynamic>> loginWithGoogle({
     required String customerSessionId,
-    required String idToken,
+    String? idToken,
+    String? accessToken,
   }) async {
     final res = await http
         .post(
@@ -1320,7 +1321,10 @@ class ApiService {
             'Content-Type': 'application/json',
             ..._customerHeaders(customerSessionId),
           },
-          body: jsonEncode({'idToken': idToken}),
+          body: jsonEncode({
+            if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+            if (accessToken != null && accessToken.isNotEmpty) 'accessToken': accessToken,
+          }),
         )
         .timeout(_defaultTimeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
