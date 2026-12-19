@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   BarChart3,
   Bell,
@@ -276,6 +277,9 @@ export const App: React.FC = () => {
     );
   }
 
+  const reduceMotion = useReducedMotion();
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const mobileDockRef = React.useRef<HTMLElement | null>(null);
   const navItems: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'courts', label: 'All Courts', icon: CalendarDays },
@@ -320,7 +324,15 @@ export const App: React.FC = () => {
                   }`}
                 >
                   {isActive && (
-                    <span className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none" />
+                    <motion.div
+                      layoutId="company-desktop-active-pill"
+                      className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 }
+                      }
+                    />
                   )}
                   <Icon className={`relative z-10 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
                   <span className="relative z-10 text-sm truncate">{item.label}</span>
@@ -1049,8 +1061,17 @@ export const App: React.FC = () => {
 
       {/* Mobile Floating Liquid Glass Bottom Navigation Bar */}
       <nav
+        ref={mobileDockRef}
         aria-label="Mobile floating navigation bar"
-        className="md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-md rounded-full p-1.5 liquid-mobile-dock flex items-center justify-between"
+        onPointerDown={(e) => {
+          setIsScrubbing(true);
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }}
+        onPointerUp={() => setIsScrubbing(false)}
+        onPointerCancel={() => setIsScrubbing(false)}
+        className={`md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-md rounded-full p-1.5 liquid-mobile-dock flex items-center justify-between transition-transform duration-200 ${
+          isScrubbing ? 'scale-[1.022]' : 'scale-100'
+        }`}
       >
         {visibleTabs.map((item) => {
           const Icon = item.icon;
@@ -1069,7 +1090,19 @@ export const App: React.FC = () => {
               }`}
             >
               {isActive && (
-                <span className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none" />
+                <motion.div
+                  layoutId="company-mobile-active-pill"
+                  animate={reduceMotion ? undefined : { scale: isScrubbing ? [1.08, 1.06] : 1 }}
+                  className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : {
+                          layout: { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 },
+                          scale: { type: 'spring', stiffness: 300, damping: 20 },
+                        }
+                  }
+                />
               )}
               <Icon className={`relative z-10 h-4 w-4 ${isActive ? 'text-emerald-500' : ''}`} />
             </button>
