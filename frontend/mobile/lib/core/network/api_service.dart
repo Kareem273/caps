@@ -89,6 +89,10 @@ class ApiService {
     const fromEnv = String.fromEnvironment('API_BASE_URL', defaultValue: '');
     if (fromEnv.isNotEmpty) return fromEnv.trim();
 
+    if (kReleaseMode) {
+      return 'https://yallamatchapi.tryasp.net/api';
+    }
+
     if (kIsWeb) {
       return 'http://localhost:5000/api';
     }
