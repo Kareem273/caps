@@ -136,7 +136,11 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       _error = null;
     });
     try {
-      final googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
+      final googleSignIn = GoogleSignIn(
+        scopes: ['email', 'profile'],
+        serverClientId:
+            '643278067265-4cr6bi9vcavgg81g1vl9fesm3o06ffkc.apps.googleusercontent.com',
+      );
       final account = await googleSignIn.signIn();
       if (account == null) {
         if (mounted) setState(() => _isSubmitting = false);
