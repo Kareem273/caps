@@ -55,6 +55,10 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
     final pos = await CourtLocationService.getCurrentPosition(forceRefresh: forceRefresh);
     if (mounted && pos != null) {
       setState(() => _userPos = pos);
+      if (allCourts.isNotEmpty) {
+        final updated = await CourtLocationService.prefetchDrivingDistances(allCourts, pos);
+        if (updated && mounted) setState(() {});
+      }
     }
   }
 
