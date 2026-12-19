@@ -74,6 +74,7 @@ export const App: React.FC = () => {
   const [selectedReferee, setSelectedReferee] = useState<any | null>(null);
   const [selectedNotification, setSelectedNotification] = useState<any | null>(null);
   const [selectedPlayerProfile, setSelectedPlayerProfile] = useState<any | null>(null);
+  const [selectedKpi, setSelectedKpi] = useState<'courts' | 'hours' | 'revenue' | 'openMatches' | null>(null);
   const [referees, setReferees] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
   const [recentNotifications, setRecentNotifications] = useState<any[]>([]);
@@ -408,23 +409,6 @@ export const App: React.FC = () => {
         </div>
 
         <div className="relative z-10 px-4 md:px-6 pt-4 space-y-6">
-          <div className="flex md:hidden flex-wrap gap-2">
-            {visibleTabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold border ${
-                  tab === item.id
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-card/60 text-muted-foreground border-border/60'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
           {notice && (
             <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
               {notice}
@@ -438,10 +422,10 @@ export const App: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Live platform KPIs across venues, open matches, and player retention</p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? 0}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" />
-                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Utilization" />
-                <StatCard title="Total Revenue" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" />
-                <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} />
+                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? 0}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
+                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Utilization" onClick={() => setSelectedKpi('hours')} />
+                <StatCard title="Total Revenue" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
+                <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
               </div>
 
               <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5">
@@ -1059,6 +1043,105 @@ export const App: React.FC = () => {
         </GlassModal>
       )}
 
+      {selectedKpi && (
+        <GlassModal
+          title={
+            selectedKpi === 'courts'
+              ? 'Venues & Active Courts'
+              : selectedKpi === 'hours'
+                ? 'Booked Hours Breakdown (30d)'
+                : selectedKpi === 'revenue'
+                  ? 'Platform Revenue Details'
+                  : 'Open Matches & Player Retention'
+          }
+          subtitle={
+            selectedKpi === 'courts'
+              ? `${overview?.totalVenues ?? 0} venues • ${overview?.totalCourts ?? 0} courts`
+              : selectedKpi === 'hours'
+                ? `Total booked: ${analytics?.totalBookedHours ?? 0} hours`
+                : selectedKpi === 'revenue'
+                  ? `Total verified revenue: ${analytics?.totalRevenueEgp ?? 0} EGP`
+                  : `Fill rate: ${analytics?.openMatchFillRatePercent ?? 0}% • ${analytics?.activePlayers ?? 0} active players`
+          }
+          onClose={() => setSelectedKpi(null)}
+        >
+          {selectedKpi === 'courts' && (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {courts.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No courts loaded yet.</p>
+              ) : (
+                courts.map((c: any) => (
+                  <div key={c.id} className="flex items-center justify-between rounded-xl border border-border/50 px-3.5 py-2 text-xs">
+                    <span><strong>{c.name}</strong> ({c.venueName || c.place})</span>
+                    <span className="text-emerald-400 font-semibold">{c.sportType} • {c.price} EGP/hr</span>
+                  </div>
+                ))
+              )}
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedKpi(null);
+                    setTab('courts');
+                  }}
+                  className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  Open All Courts
+                </button>
+              </div>
+            </div>
+          )}
+
+          {(selectedKpi === 'hours' || selectedKpi === 'revenue') && (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {(analytics?.courts ?? []).length === 0 ? (
+                <p className="text-xs text-muted-foreground">No utilization records yet.</p>
+              ) : (
+                (analytics?.courts ?? []).map((c: any) => (
+                  <div key={c.courtId} className="flex items-center justify-between rounded-xl border border-border/50 px-3.5 py-2 text-xs">
+                    <span><strong>{c.venueName}</strong> — {c.courtName}</span>
+                    <span className="text-emerald-400 font-semibold">
+                      {selectedKpi === 'hours'
+                        ? `${c.bookedHours}h (${c.occupancyPercent}%)`
+                        : `${c.revenueEgp} EGP`}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {selectedKpi === 'openMatches' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl border border-border/50 p-3">
+                  <div className="text-xs text-muted-foreground">Active Open Matches</div>
+                  <div className="text-lg font-bold text-emerald-400">{openMatches.length}</div>
+                </div>
+                <div className="rounded-xl border border-border/50 p-3">
+                  <div className="text-xs text-muted-foreground">Active Players</div>
+                  <div className="text-lg font-bold">{analytics?.activePlayers ?? 0}</div>
+                </div>
+              </div>
+              {role === 'SuperAdmin' && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedKpi(null);
+                      setTab('templates');
+                    }}
+                    className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    Open Matches List
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </GlassModal>
+      )}
+
       {/* Mobile Floating Liquid Glass Bottom Navigation Bar */}
       <nav
         ref={mobileDockRef}
@@ -1149,13 +1232,29 @@ function GlassModal({
         </div>
         {children}
       </div>
-    </div>
+    </button>
   );
 }
 
-function StatCard({ title, value, icon, pill }: { title: string; value: string; icon: React.ReactNode; pill: string }) {
+function StatCard({
+  title,
+  value,
+  icon,
+  pill,
+  onClick,
+}: {
+  title: string;
+  value: string;
+  icon: React.ReactNode;
+  pill: string;
+  onClick?: () => void;
+}) {
   return (
-    <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-4 hover:border-emerald-500/40 transition-colors">
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-left rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors cursor-pointer"
+    >
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15">{icon}</span>
@@ -1169,6 +1268,6 @@ function StatCard({ title, value, icon, pill }: { title: string; value: string; 
           {pill}
         </span>
       </div>
-    </div>
+    </button>
   );
 }
