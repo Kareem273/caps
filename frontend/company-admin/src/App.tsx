@@ -319,8 +319,11 @@ export const App: React.FC = () => {
                       : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.06]'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
-                  <span className="text-sm truncate">{item.label}</span>
+                  {isActive && (
+                    <span className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none" />
+                  )}
+                  <Icon className={`relative z-10 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
+                  <span className="relative z-10 text-sm truncate">{item.label}</span>
                 </button>
               );
             })}
@@ -344,7 +347,7 @@ export const App: React.FC = () => {
       </aside>
 
       {/* Main Content */}
-      <main className="liquid-main-surface flex-1 overflow-y-auto relative pb-10">
+      <main className="liquid-main-surface flex-1 overflow-y-auto relative pb-24 md:pb-10">
         <div className="pointer-events-none fixed inset-0 md:left-60 z-0 overflow-hidden opacity-[0.045] dark:opacity-[0.055]">
           <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" className="h-full w-full" fill="none" aria-hidden="true">
             <line x1="500" y1="0" x2="500" y2="700" stroke="#16a34a" strokeWidth="1.5" />
@@ -1043,6 +1046,36 @@ export const App: React.FC = () => {
           </div>
         </GlassModal>
       )}
+
+      {/* Mobile Floating Liquid Glass Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile floating navigation bar"
+        className="md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-md rounded-full p-1.5 liquid-mobile-dock flex items-center justify-between"
+      >
+        {visibleTabs.map((item) => {
+          const Icon = item.icon;
+          const isActive = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              aria-label={item.label}
+              title={item.label}
+              className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 outline-none cursor-pointer ${
+                isActive
+                  ? 'nav-link-active text-foreground dark:text-white'
+                  : 'text-foreground/65 dark:text-white/65 hover:text-foreground'
+              }`}
+            >
+              {isActive && (
+                <span className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none" />
+              )}
+              <Icon className={`relative z-10 h-4 w-4 ${isActive ? 'text-emerald-500' : ''}`} />
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 };
