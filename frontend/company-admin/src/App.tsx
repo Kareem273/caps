@@ -579,8 +579,112 @@ export const App: React.FC = () => {
             <div className="space-y-5">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
-                <p className="text-sm text-muted-foreground">Auto-generated daily once a Football court owner approves Open Play (Hour 1: Not Recorded, Hour 2: Recorded).</p>
+                <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
               </div>
+
+              <form
+                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
+                  if (!targetCourtId) return;
+                  const fromH = Math.max(0, Math.min(22, Number(tplFromHour)));
+                  const toH = Math.max(fromH + 1, Math.min(23, Number(tplToHour)));
+                  await companySend(`/open-matches/templates/${targetCourtId}`, 'PUT', {
+                    isEnabled: true,
+                    fromHour: fromH,
+                    toHour: toH,
+                    maxPlayers: Number(tplMaxPlayers) || 10,
+                    perPlayerPrice: Number(tplPrice) || 65,
+                    daysAhead: 7,
+                    isRecorded: false,
+                    daysOfWeekCsv: '0,1,2,3,4,5,6',
+                  });
+                  setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00 consecutive alternating slots).`);
+                  await loadData();
+                }}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                  <select
+                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                    value={tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || ''}
+                    onChange={(e) => setTplCourtId(e.target.value)}
+                  >
+                    {courts.filter((c) => c.sportType === 'Football').map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                    type="number"
+                    min={0}
+                    max={22}
+                    value={tplFromHour}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setTplFromHour(val);
+                      if (tplToHour <= val) setTplToHour(Math.min(23, val + 1));
+                    }}
+                    placeholder="From Hour (0-22)"
+                  />
+                  <input
+                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                    type="number"
+                    min={tplFromHour + 1}
+                    max={23}
+                    value={tplToHour}
+                    onChange={(e) => setTplToHour(Number(e.target.value))}
+                    placeholder="Last Slot Hour (e.g. 21 = ends 22:00)"
+                  />
+                  <input
+                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                    type="number"
+                    min={4}
+                    max={24}
+                    value={tplMaxPlayers}
+                    onChange={(e) => setTplMaxPlayers(Number(e.target.value))}
+                    placeholder="Max Players"
+                  />
+                  <input
+                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                    type="number"
+                    min={10}
+                    value={tplPrice}
+                    onChange={(e) => setTplPrice(Number(e.target.value))}
+                    placeholder="Price / Player (EGP)"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    {Array.from(
+                      { length: Math.max(2, Math.min(23, tplToHour) - Math.max(0, tplFromHour) + 1) },
+                      (_, idx) => {
+                        const h = Math.max(0, tplFromHour) + idx;
+                        if (h > 23) return null;
+                        const rec = idx % 2 === 1;
+                        return (
+                          <span
+                            key={h}
+                            className={`rounded-full px-2.5 py-1 font-medium ${
+                              rec
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-muted dark:bg-white/10 text-muted-foreground'
+                            }`}
+                          >
+                            {h}:00–{h + 1}:00 • {rec ? 'Recorded' : 'Not Recorded'}
+                          </span>
+                        );
+                      }
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 text-sm flex items-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" /> Save & Generate Open Play
+                  </button>
+                </div>
+              </form>
 
               <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-3">
                 <h2 className="text-base font-semibold">Active Open Matches ({openMatches.length})</h2>
@@ -590,7 +694,7 @@ export const App: React.FC = () => {
                   openMatches.map((m) => (
                     <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 px-4 py-2.5 text-sm">
                       <div>
-                        <strong>{m.courtName}</strong> • {m.date} ({m.fromHour}:00–{m.toHour}:00)
+                        <strong>{m.courtName}</strong> • {m.date} ({m.fromHour}:00–{m.toHour + 1}:00)
                         <span
                           className={`ml-2 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                             m.isRecorded
@@ -788,7 +892,7 @@ export const App: React.FC = () => {
       {selectedOpenMatch && (
         <GlassModal
           title={`${selectedOpenMatch.courtName} — ${selectedOpenMatch.date}`}
-          subtitle={`${selectedOpenMatch.fromHour}:00–${selectedOpenMatch.toHour}:00 • ${selectedOpenMatch.joinedCount ?? 0}/${selectedOpenMatch.maxPlayers} players • ${selectedOpenMatch.isRecorded ? 'Recorded' : 'Not Recorded'} • ${selectedOpenMatch.status}`}
+          subtitle={`${selectedOpenMatch.fromHour}:00–${selectedOpenMatch.toHour + 1}:00 • ${selectedOpenMatch.joinedCount ?? 0}/${selectedOpenMatch.maxPlayers} players • ${selectedOpenMatch.isRecorded ? 'Recorded' : 'Not Recorded'} • ${selectedOpenMatch.status}`}
           onClose={() => setSelectedOpenMatch(null)}
         >
           <div className="rounded-xl border border-border/60 bg-background/40 p-3.5 text-sm">

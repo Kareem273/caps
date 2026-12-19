@@ -158,16 +158,15 @@ public static class OpenMatchDailyGenerator
 
                 var dateStr = targetDate.ToString("yyyy-MM-dd");
 
-                // Auto-create two back-to-back 1-hour Football open matches per day
-                // (CourtSlotUnit locks are inclusive [fromHour..toHour], so each 1-hour match uses fromHour == toHour)
-                // Hour 1: Not Recorded, Hour 2: Recorded (Camera)
-                var pairedSlots = new List<(int FromHour, int ToHour, bool IsRecorded)>
+                // Auto-create consecutive 1-hour Football open matches per day from FromHour to ToHour
+                // (CourtSlotUnit locks are inclusive [fromHour..toHour], so each 1-hour match uses h..h)
+                // Alternating: Slot 1 = Not Recorded, Slot 2 = Recorded, Slot 3 = Not Recorded, ...
+                var endHour = Math.Clamp(Math.Max(tpl.FromHour + 1, tpl.ToHour), tpl.FromHour, 23);
+                var pairedSlots = new List<(int FromHour, int ToHour, bool IsRecorded)>();
+                for (var h = tpl.FromHour; h <= endHour; h++)
                 {
-                    (tpl.FromHour, tpl.FromHour, false)
-                };
-                if (tpl.FromHour + 1 <= 23)
-                {
-                    pairedSlots.Add((tpl.FromHour + 1, tpl.FromHour + 1, true));
+                    var isRecorded = ((h - tpl.FromHour) % 2) == 1;
+                    pairedSlots.Add((h, h, isRecorded));
                 }
 
                 foreach (var slot in pairedSlots)
