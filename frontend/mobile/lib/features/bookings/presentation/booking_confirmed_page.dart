@@ -164,6 +164,11 @@ class BookingConfirmedPage extends StatelessWidget {
                               child: QrImageView(
                                 data: passData,
                                 size: qrSize,
+                                errorCorrectionLevel: QrErrorCorrectLevel.H,
+                                embeddedImage: const AssetImage('assets/images/logo.png'),
+                                embeddedImageStyle: QrEmbeddedImageStyle(
+                                  size: Size(qrSize * 0.22, qrSize * 0.22),
+                                ),
                                 eyeStyle: const QrEyeStyle(
                                   eyeShape: QrEyeShape.square,
                                   color: Color(0xFF04140A),

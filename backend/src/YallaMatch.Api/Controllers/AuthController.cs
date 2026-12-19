@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -191,11 +195,15 @@ public sealed class AuthController(
         }
 
         var hasGuestSession = CustomerSessions.TryGetHash(Request, out var guestSessionHash);
+        var verificationCode = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
         var customer = new Customer
         {
             Name = request.Name.Trim(),
             Phone = request.Phone.Trim(),
             Email = email,
+            IsEmailVerified = false,
+            EmailVerificationCode = verificationCode,
+            EmailVerificationExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(15),
             SessionId = hasGuestSession ? guestSessionHash : Guid.NewGuid().ToString("N")
         };
 
@@ -224,6 +232,8 @@ public sealed class AuthController(
 
         await db.SaveChangesAsync();
 
+        var sentViaSmtp = await TrySendVerificationEmailAsync(email, customer.Name ?? "Player", verificationCode);
+
         var token = Tokens.Create(customer.Id.ToString(), email, UserRole.Customer, config);
         return Created($"/api/auth/customer/me", new
         {
@@ -231,6 +241,9 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email,
             phone = customer.Phone,
+            isEmailVerified = customer.IsEmailVerified,
+            requiresEmailVerification = true,
+            verificationCodePreview = sentViaSmtp ? null : verificationCode,
             role = UserRole.Customer.ToString(),
             token
         });
@@ -401,6 +414,174 @@ public sealed class AuthController(
             return NotFound();
 
         return PhysicalFile(fullPath, contentType);
+    }
+
+    public sealed record VerifyEmailRequest(string Email, string Code);
+    public sealed record ResendVerificationRequest(string Email);
+    public sealed record GoogleLoginRequest(string IdToken);
+
+    [HttpPost("customer/verify-email")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> VerifyCustomerEmail([FromBody] VerifyEmailRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Code))
+            return BadRequest(new { message = "البريد الإلكتروني وكود التحقق مطلوبان." });
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == email, ct);
+        if (customer is null)
+            return NotFound(new { message = "الحساب غير موجود." });
+
+        if (customer.IsEmailVerified)
+            return Ok(new { verified = true });
+
+        if (!string.Equals(customer.EmailVerificationCode, request.Code.Trim(), StringComparison.Ordinal) ||
+            customer.EmailVerificationExpiresAtUtc is null ||
+            customer.EmailVerificationExpiresAtUtc < DateTimeOffset.UtcNow)
+        {
+            return BadRequest(new { message = "كود التحقق غير صحيح أو منتهي الصلاحية." });
+        }
+
+        customer.IsEmailVerified = true;
+        customer.EmailVerificationCode = null;
+        customer.EmailVerificationExpiresAtUtc = null;
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new { verified = true });
+    }
+
+    [HttpPost("customer/resend-verification")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email))
+            return BadRequest(new { message = "البريد الإلكتروني مطلوب." });
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == email, ct);
+        if (customer is null)
+            return NotFound(new { message = "الحساب غير موجود." });
+
+        var code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
+        customer.EmailVerificationCode = code;
+        customer.EmailVerificationExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(15);
+        await db.SaveChangesAsync(ct);
+
+        var sent = await TrySendVerificationEmailAsync(email, customer.Name ?? "Player", code);
+        return Ok(new { sent = true, verificationCodePreview = sent ? null : code });
+    }
+
+    [HttpPost("customer/google")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> GoogleCustomerLogin([FromBody] GoogleLoginRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.IdToken))
+            return BadRequest(new { message = "Google ID token is required." });
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var resp = await http.GetAsync(
+            $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(request.IdToken.Trim())}", ct);
+        if (!resp.IsSuccessStatusCode)
+            return Unauthorized(new { message = "تعذر التحقق من حساب جوجل." });
+
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        var email = root.TryGetProperty("email", out var em) ? em.GetString()?.Trim().ToLowerInvariant() : null;
+        var name = root.TryGetProperty("name", out var nm) ? nm.GetString()?.Trim() : null;
+        var sub = root.TryGetProperty("sub", out var sb) ? sb.GetString()?.Trim() : null;
+        var emailVerified = root.TryGetProperty("email_verified", out var ev) &&
+                            string.Equals(ev.GetString(), "true", StringComparison.OrdinalIgnoreCase);
+
+        if (string.IsNullOrWhiteSpace(email) || !emailVerified)
+            return Unauthorized(new { message = "يجب أن يكون بريد جوجل مفعلاً." });
+
+        var hasGuestSession = CustomerSessions.TryGetHash(Request, out var guestSessionHash);
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Email != null && c.Email.ToLower() == email, ct);
+        if (customer is null)
+        {
+            customer = new Customer
+            {
+                Name = string.IsNullOrWhiteSpace(name) ? email.Split('@')[0] : name,
+                Email = email,
+                IsEmailVerified = true,
+                GoogleSubjectId = sub,
+                SessionId = hasGuestSession ? guestSessionHash : Guid.NewGuid().ToString("N")
+            };
+            db.Customers.Add(customer);
+            db.LoginAccounts.Add(new LoginAccount
+            {
+                SubjectId = customer.Id,
+                Email = email,
+                PasswordHash = Passwords.Hash(Guid.NewGuid().ToString("N")),
+                Role = UserRole.Customer,
+                IsActive = true
+            });
+        }
+        else
+        {
+            customer.IsEmailVerified = true;
+            if (!string.IsNullOrWhiteSpace(sub)) customer.GoogleSubjectId = sub;
+            if (string.IsNullOrWhiteSpace(customer.Name) && !string.IsNullOrWhiteSpace(name)) customer.Name = name;
+        }
+
+        if (hasGuestSession)
+        {
+            var guestBookings = await db.Reservations
+                .Where(r => r.CustomerSessionId == guestSessionHash && r.CustomerId == null)
+                .ToListAsync(ct);
+            foreach (var booking in guestBookings)
+                booking.CustomerId = customer.Id;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var token = Tokens.Create(customer.Id.ToString(), email, UserRole.Customer, config);
+        return Ok(new
+        {
+            id = customer.Id,
+            name = customer.Name,
+            email = customer.Email ?? email,
+            phone = customer.Phone,
+            isEmailVerified = true,
+            role = UserRole.Customer.ToString(),
+            token
+        });
+    }
+
+    private async Task<bool> TrySendVerificationEmailAsync(string toEmail, string name, string code)
+    {
+        var host = config["Smtp:Host"];
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            logger.LogInformation("Email verification code for {Email}: {Code} (SMTP not configured)", toEmail, code);
+            return false;
+        }
+
+        try
+        {
+            var port = int.TryParse(config["Smtp:Port"], out var p) ? p : 587;
+            var user = config["Smtp:User"];
+            var pass = config["Smtp:Pass"];
+            var from = config["Smtp:From"] ?? user ?? "noreply@yallamatch.local";
+
+            using var client = new SmtpClient(host, port)
+            {
+                EnableSsl = true,
+                Credentials = string.IsNullOrWhiteSpace(user) ? CredentialCache.DefaultNetworkCredentials : new NetworkCredential(user, pass)
+            };
+            using var msg = new MailMessage(from, toEmail)
+            {
+                Subject = "Yalla Match — Email Verification Code",
+                Body = $"Hi {name},\n\nYour Yalla Match verification code is: {code}\n\nThis code expires in 15 minutes."
+            };
+            await client.SendMailAsync(msg);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to send verification email to {Email}", toEmail);
+            return false;
+        }
     }
 }
 

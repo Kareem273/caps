@@ -1276,6 +1276,59 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> verifyCustomerEmail({
+    required String email,
+    required String code,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/verify-email'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email.trim(), 'code': code.trim()}),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Invalid verification code'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> resendCustomerVerification({
+    required String email,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/resend-verification'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email.trim()}),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not resend code'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> loginWithGoogle({
+    required String customerSessionId,
+    required String idToken,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/google'),
+          headers: {
+            'Content-Type': 'application/json',
+            ..._customerHeaders(customerSessionId),
+          },
+          body: jsonEncode({'idToken': idToken}),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Google sign-in failed'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
   static String customerAvatarUrl(String customerId, {int? version}) {
     final base = _uri('/auth/customer/$customerId/avatar').toString();
     return version != null ? '$base?v=$version' : base;
