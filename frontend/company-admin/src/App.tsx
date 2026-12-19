@@ -733,15 +733,19 @@ export const App: React.FC = () => {
                         <button
                           type="button"
                           onClick={async () => {
-                            await companySend(`/company/open-matches/${m.id}/ladies-only`, 'PUT', {
-                              isLadiesOnly: !m.isLadiesOnly,
-                            });
-                            setNotice(
-                              !m.isLadiesOnly
-                                ? 'Marked as Ladies Only (بنات فقط).'
-                                : 'Changed to Mixed / All players.',
-                            );
-                            await loadData();
+                            try {
+                              await companySend(`/open-matches/${m.id}/ladies-only`, 'PUT', {
+                                isLadiesOnly: !m.isLadiesOnly,
+                              });
+                              setNotice(
+                                !m.isLadiesOnly
+                                  ? 'Marked as Ladies Only (بنات فقط).'
+                                  : 'Changed to Mixed / All players.',
+                              );
+                              await loadData();
+                            } catch (err: any) {
+                              setNotice(err?.message || 'Failed to update Ladies Only status.');
+                            }
                           }}
                           className={`rounded-full px-3 py-1 text-xs font-semibold border cursor-pointer ${
                             m.isLadiesOnly
