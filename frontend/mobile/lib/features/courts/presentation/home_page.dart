@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
+import 'package:yalla_match/core/updates/app_update_service.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/features/courts/presentation/football_court.dart';
 import 'package:yalla_match/shared/models/court_sport.dart';
@@ -30,6 +31,9 @@ class _HomePageState extends State<HomePage> {
     } else {
       _loadCourtStats();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppUpdateService.checkForUpdate(context);
+    });
   }
 
   void _applyCourtCounts(List<dynamic> list) {

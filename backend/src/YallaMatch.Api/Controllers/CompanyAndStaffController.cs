@@ -230,6 +230,20 @@ public sealed class CompanyAndStaffController(
         return Ok(new { match.Id, isLadiesOnly = match.IsLadiesOnly });
     }
 
+    [HttpGet("app-version")]
+    [AllowAnonymous]
+    public IActionResult GetAppVersion([FromServices] IConfiguration config)
+    {
+        return Ok(new
+        {
+            latestVersion = config["AppVersion:LatestVersion"] ?? "1.0.0",
+            minSupportedVersion = config["AppVersion:MinSupportedVersion"] ?? "1.0.0",
+            downloadUrl = config["AppVersion:DownloadUrl"] ?? "https://github.com/Kareem273/caps/releases/latest",
+            releaseNotes = config["AppVersion:ReleaseNotes"] ?? "Performance improvements and new features.",
+            forceUpdate = bool.TryParse(config["AppVersion:ForceUpdate"], out var fu) && fu
+        });
+    }
+
     [HttpPost("staff/videos/upload")]
     [Authorize(Roles = $"{nameof(UserRole.SuperAdmin)},{nameof(UserRole.Staff)}")]
     public async Task<IActionResult> EnqueueVideo([FromBody] EnqueueVideoDto req, CancellationToken ct)

@@ -129,6 +129,14 @@ class ApiService {
     return '$normalizedBase/courts/$courtId/image';
   }
 
+  static Future<Map<String, dynamic>> getAppVersion() async {
+    final res = await http.get(_uri('/app-version')).timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to check app version (${res.statusCode})');
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
   static Future<List<dynamic>> getCourts({String? sportType, bool forceRefresh = false}) async {
     final cacheKey = (sportType ?? '').trim().toLowerCase();
 
