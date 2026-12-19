@@ -6,7 +6,7 @@ class ApiService {
   static String? _adminToken;
   static String? _customerToken;
   static const _customerSessionHeader = 'X-Customer-Session';
-  static const Duration _defaultTimeout = Duration(seconds: 12);
+  static const Duration _defaultTimeout = Duration(seconds: 30);
 
   static void setCustomerToken(String? token) {
     final normalized = (token != null && token.trim().isNotEmpty) ? token.trim() : null;
@@ -271,7 +271,7 @@ class ApiService {
       final res = await http.get(
         _uri('/reservations/mine'),
         headers: _customerHeaders(customerSessionId),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(_defaultTimeout);
       if (res.statusCode != 200) return [];
       final decoded = jsonDecode(res.body);
       final list = decoded is List ? decoded : [];
@@ -289,7 +289,7 @@ class ApiService {
     required String date,
   }) async {
     try {
-      final res = await http.get(_uri('/courts/$courtId/slots?date=$date')).timeout(const Duration(seconds: 10));
+      final res = await http.get(_uri('/courts/$courtId/slots?date=$date')).timeout(_defaultTimeout);
       if (res.statusCode != 200) return [];
       final decoded = jsonDecode(res.body);
       return decoded is List ? decoded : [];
@@ -325,7 +325,7 @@ class ApiService {
             'isRecorded': isRecorded,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 201 && res.statusCode != 200) {
       String message;
       switch (res.statusCode) {
@@ -773,7 +773,7 @@ class ApiService {
           _uri('/tournaments$query'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200) {
       final stale = _tournamentsCache[cacheKey];
       if (stale != null) return stale.data;
@@ -803,7 +803,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200) {
       final stale = _tournamentByIdCache[cacheKey];
       if (stale != null) return stale.data;
@@ -857,7 +857,7 @@ class ApiService {
             'matches': matches,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode == 401 || res.statusCode == 403) {
       throw Exception(_extractError(res.body, 'You must have a player account to create a tournament.'));
     }
@@ -888,7 +888,7 @@ class ApiService {
             'captainPhone': captainPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not join competition'));
     }
@@ -961,7 +961,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId/teams/$teamId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not withdraw team'));
     }
@@ -1000,7 +1000,7 @@ class ApiService {
             'isScheduled': isScheduled,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not save match schedule'));
     }
@@ -1017,7 +1017,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId/matches/generate'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not generate fixtures'));
     }
@@ -1106,7 +1106,7 @@ class ApiService {
             'playerPhone': playerPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 201 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not create open match'));
     }
@@ -1132,7 +1132,7 @@ class ApiService {
             'playerPhone': playerPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not join open match'));
     }
@@ -1178,7 +1178,7 @@ class ApiService {
           _uri('/open-matches/$openMatchId/players/$playerId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not leave open match'));
     }
