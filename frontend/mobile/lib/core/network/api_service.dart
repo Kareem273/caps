@@ -306,6 +306,7 @@ class ApiService {
     required int to,
     String? customerName,
     String? customerPhone,
+    bool isRecorded = false,
   }) async {
     final res = await http
         .post(
@@ -321,6 +322,7 @@ class ApiService {
             'date': date,
             'fromHour': from,
             'toHour': to,
+            'isRecorded': isRecorded,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -1181,6 +1183,187 @@ class ApiService {
       throw Exception(_extractError(res.body, 'Could not leave open match'));
     }
     clearOpenMatchesCache();
+  }
+
+  static Future<Map<String, dynamic>> getPlayerProfile(String customerId) async {
+    final res = await http
+        .get(_uri('/players/$customerId/profile'), headers: _customerHeaders(''))
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not load player profile'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<List<dynamic>> getRefereeMatches(String refereeToken) async {
+    final res = await http
+        .get(
+          _uri('/referee/matches'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not load referee matches'));
+    }
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<void> finishRefereeMatch(String matchId, String refereeToken) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/finish'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not finish match'));
+    }
+  }
+
+  static Future<void> recordRefereeResult({
+    required String matchId,
+    required String refereeToken,
+    required String winningTeam,
+    required List<Map<String, dynamic>> players,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/result'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+          body: jsonEncode({
+            'winningTeam': winningTeam,
+            'players': players,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not save match result'));
+    }
+  }
+
+  static Future<void> addRefereeVideo({
+    required String matchId,
+    required String refereeToken,
+    required String youtubeUrl,
+    required String title,
+    int? startTimeSeconds,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/video'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+          body: jsonEncode({
+            'youtubeUrl': youtubeUrl.trim(),
+            'title': title.trim(),
+            'startTimeSeconds': startTimeSeconds,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not save video link'));
+    }
+  }
+
+  static String customerAvatarUrl(String customerId, {int? version}) {
+    final base = _uri('/auth/customer/$customerId/avatar').toString();
+    return version != null ? '$base?v=$version' : base;
+  }
+
+  static Future<Map<String, dynamic>> updateCustomerProfile({
+    required String customerSessionId,
+    required String name,
+    required String phone,
+  }) async {
+    final res = await http
+        .put(
+          _uri('/auth/customer/profile'),
+          headers: {
+            'Content-Type': 'application/json',
+            ..._customerHeaders(customerSessionId),
+          },
+          body: jsonEncode({
+            'name': name.trim(),
+            'phone': phone.trim(),
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to update profile'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> uploadCustomerAvatar({
+    required String customerSessionId,
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final req = http.MultipartRequest('POST', _uri('/auth/customer/avatar'));
+    req.headers.addAll(_customerHeaders(customerSessionId));
+    req.files.add(http.MultipartFile.fromBytes('avatar', bytes, filename: filename));
+    final streamed = await req.send().timeout(_defaultTimeout);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to upload avatar'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> getNotifications({
+    required String customerSessionId,
+    int limit = 50,
+  }) async {
+    final res = await http
+        .get(
+          _uri('/notifications?limit=$limit'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to load notifications'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<void> markNotificationRead({
+    required String customerSessionId,
+    required String notificationId,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/notifications/$notificationId/read'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to mark notification read'));
+    }
+  }
+
+  static Future<void> markAllNotificationsRead({
+    required String customerSessionId,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/notifications/read-all'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to mark all notifications read'));
+    }
   }
 
   static String _extractError(String body, String fallback) {

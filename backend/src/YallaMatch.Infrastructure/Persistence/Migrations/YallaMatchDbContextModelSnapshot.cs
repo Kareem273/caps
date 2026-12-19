@@ -45,6 +45,55 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.ToTable("Admins");
                 });
 
+            modelBuilder.Entity("YallaMatch.Domain.Entities.AppNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("ReadAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecipientSessionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("nvarchar(48)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientSessionId", "IsRead", "CreatedAtUtc");
+
+                    b.HasIndex("RecipientUserId", "IsRead", "CreatedAtUtc");
+
+                    b.ToTable("AppNotifications");
+                });
+
             modelBuilder.Entity("YallaMatch.Domain.Entities.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -231,6 +280,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AvatarPath")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(450)");
 
@@ -312,6 +364,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("FromHour")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsYallaMatchHosted")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Level")
                         .IsRequired()
@@ -413,6 +468,150 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.ToTable("LoginAccounts");
                 });
 
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchPlayerStat", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Assists")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Goals")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GuestName")
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<bool>("IsWinner")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Team")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("MatchId", "CustomerId");
+
+                    b.ToTable("MatchPlayerStats");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("CourtId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Date")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTimeOffset?>("FinishedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("FromHour")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("OpenMatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RefereeUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<int>("ToHour")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("VenueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("WinningTeam")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourtId");
+
+                    b.HasIndex("OpenMatchId")
+                        .IsUnique()
+                        .HasFilter("[OpenMatchId] IS NOT NULL");
+
+                    b.HasIndex("ReservationId")
+                        .IsUnique()
+                        .HasFilter("[ReservationId] IS NOT NULL");
+
+                    b.HasIndex("RefereeUserId", "Date");
+
+                    b.ToTable("MatchRecords");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchVideo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AddedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("StartTimeSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("YoutubeUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchId")
+                        .IsUnique();
+
+                    b.ToTable("MatchVideos");
+                });
+
             modelBuilder.Entity("YallaMatch.Domain.Entities.OpenMatch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -454,6 +653,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsRecorded")
+                        .HasColumnType("bit");
+
                     b.Property<int>("MaxPlayers")
                         .HasColumnType("int");
 
@@ -469,6 +671,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -480,11 +685,17 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("VenueId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CourtId");
-
                     b.HasIndex("SportType", "Status", "Date");
+
+                    b.HasIndex("CourtId", "Date", "TemplateId", "FromHour")
+                        .IsUnique()
+                        .HasFilter("[TemplateId] IS NOT NULL");
 
                     b.ToTable("OpenMatches");
                 });
@@ -497,6 +708,11 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("AmountDue")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("AssignedTeam")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
@@ -565,6 +781,56 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.HasIndex("OpenMatchId", "IsWithdrawn");
 
                     b.ToTable("OpenMatchPlayers");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.OpenMatchTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CourtId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DaysAhead")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DaysOfWeekCsv")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("FromHour")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRecorded")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaxPlayers")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PerPlayerPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ToHour")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("VenueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourtId")
+                        .IsUnique();
+
+                    b.HasIndex("IsEnabled");
+
+                    b.ToTable("OpenMatchTemplates");
                 });
 
             modelBuilder.Entity("YallaMatch.Domain.Entities.OutboxMessage", b =>
@@ -637,6 +903,45 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentConfirmations");
                 });
 
+            modelBuilder.Entity("YallaMatch.Domain.Entities.RefereeProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubjectId")
+                        .IsUnique();
+
+                    b.HasIndex("Area", "IsActive");
+
+                    b.ToTable("RefereeProfiles");
+                });
+
             modelBuilder.Entity("YallaMatch.Domain.Entities.RefundRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -701,6 +1006,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("HoldExpiresAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("IsRecorded")
+                        .HasColumnType("bit");
+
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("int");
 
@@ -758,6 +1066,9 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("AwayScore")
+                        .HasColumnType("int");
+
                     b.Property<string>("AwayTeamName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -774,10 +1085,16 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Property<int>("FromHour")
                         .HasColumnType("int");
 
+                    b.Property<int?>("HomeScore")
+                        .HasColumnType("int");
+
                     b.Property<string>("HomeTeamName")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsScheduled")
                         .HasColumnType("bit");
@@ -949,6 +1266,67 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("VenueMemberships");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.VideoUploadJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("LocalFilePath")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("StartTimeSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("TrimEndSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TrimStartSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("YoutubeUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("VideoUploadJobs");
                 });
 
             modelBuilder.Entity("YallaMatch.Domain.Legacy.AccountEntity", b =>
@@ -1142,6 +1520,39 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Navigation("Court");
                 });
 
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchPlayerStat", b =>
+                {
+                    b.HasOne("YallaMatch.Domain.Entities.MatchRecord", "Match")
+                        .WithMany("Players")
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Match");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchRecord", b =>
+                {
+                    b.HasOne("YallaMatch.Domain.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Court");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchVideo", b =>
+                {
+                    b.HasOne("YallaMatch.Domain.Entities.MatchRecord", "Match")
+                        .WithOne("Video")
+                        .HasForeignKey("YallaMatch.Domain.Entities.MatchVideo", "MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Match");
+                });
+
             modelBuilder.Entity("YallaMatch.Domain.Entities.OpenMatch", b =>
                 {
                     b.HasOne("YallaMatch.Domain.Entities.Court", "Court")
@@ -1169,6 +1580,17 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("OpenMatch");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.OpenMatchTemplate", b =>
+                {
+                    b.HasOne("YallaMatch.Domain.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Court");
                 });
 
             modelBuilder.Entity("YallaMatch.Domain.Entities.PaymentConfirmation", b =>
@@ -1309,6 +1731,13 @@ namespace YallaMatch.Infrastructure.Persistence.Migrations
                     b.Navigation("Matches");
 
                     b.Navigation("Teams");
+                });
+
+            modelBuilder.Entity("YallaMatch.Domain.Entities.MatchRecord", b =>
+                {
+                    b.Navigation("Players");
+
+                    b.Navigation("Video");
                 });
 
             modelBuilder.Entity("YallaMatch.Domain.Entities.OpenMatch", b =>

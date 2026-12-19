@@ -115,6 +115,7 @@ public sealed class ReservationsController(
                 ToHour = request.ToHour,
                 Price = court.Price * (request.ToHour - request.FromHour + 1),
                 Source = BookingSource.Online,
+                IsRecorded = court.SportType == CourtSportType.Football && request.IsRecorded,
                 Status = ReservationStatus.AwaitingPaymentScreenshot,
                 PaymentStatus = PaymentStatus.NotUploaded,
                 CreatedAtUtc = nowUtc,

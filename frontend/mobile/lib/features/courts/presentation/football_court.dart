@@ -120,6 +120,7 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
                     ? 'ملاعب ${_selectedSport.arabicLabel}'
                     : '${_selectedSport.label} Courts',
                 showLogo: false,
+                showAccountButton: false,
               ),
 
               Expanded(

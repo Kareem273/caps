@@ -33,7 +33,11 @@ public sealed class AuthController(
             var email = request.Email.Trim().ToLowerInvariant();
             var account = await db.LoginAccounts.FirstOrDefaultAsync(a =>
                 a.Email.ToLower() == email &&
-                (a.Role == UserRole.Admin || a.Role == UserRole.SuperAdmin || a.Role == UserRole.CourtOwner) &&
+                (a.Role == UserRole.Admin ||
+                 a.Role == UserRole.SuperAdmin ||
+                 a.Role == UserRole.CourtOwner ||
+                 a.Role == UserRole.Staff ||
+                 a.Role == UserRole.Referee) &&
                 a.IsActive);
 
             if (account is null || !Passwords.Verify(request.Password, account.PasswordHash))
@@ -310,8 +314,93 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email ?? venueAuth.GetCallerEmail(),
             phone = customer.Phone,
+            hasAvatar = !string.IsNullOrWhiteSpace(customer.AvatarPath),
             role = UserRole.Customer.ToString()
         });
+    }
+
+    public sealed record UpdateCustomerProfileRequest(string? Name, string? Phone);
+
+    [HttpPut("customer/profile")]
+    [Authorize(Roles = "Customer")]
+    public async Task<IActionResult> UpdateCustomerProfile([FromBody] UpdateCustomerProfileRequest request, CancellationToken ct)
+    {
+        var customerId = venueAuth.GetCallerAdminId();
+        if (customerId is null) return Unauthorized();
+
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId.Value, ct);
+        if (customer is null) return NotFound();
+
+        if (!string.IsNullOrWhiteSpace(request.Name))
+            customer.Name = request.Name.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Phone))
+            customer.Phone = request.Phone.Trim();
+
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            id = customer.Id,
+            name = customer.Name,
+            email = customer.Email ?? venueAuth.GetCallerEmail(),
+            phone = customer.Phone,
+            hasAvatar = !string.IsNullOrWhiteSpace(customer.AvatarPath),
+            role = UserRole.Customer.ToString()
+        });
+    }
+
+    [HttpPost("customer/avatar")]
+    [Authorize(Roles = "Customer")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ImageUploads.MaxImageSizeBytes)]
+    public async Task<IActionResult> UploadCustomerAvatar([FromForm(Name = "avatar")] IFormFile? avatar, CancellationToken ct)
+    {
+        var customerId = venueAuth.GetCallerAdminId();
+        if (customerId is null) return Unauthorized();
+        if (!ImageUploads.TryValidate(avatar, out var contentType, out var extension, out var error))
+            return BadRequest(new { message = error });
+
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId.Value, ct);
+        if (customer is null) return NotFound();
+
+        var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "App_Data", "avatars");
+        Directory.CreateDirectory(avatarsDir);
+
+        var fileName = $"{customer.Id:N}{extension}";
+        var fullPath = Path.Combine(avatarsDir, fileName);
+
+        await using (var fs = System.IO.File.Create(fullPath))
+        {
+            await avatar!.CopyToAsync(fs, ct);
+        }
+
+        customer.AvatarPath = $"{fileName}|{contentType}";
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            id = customer.Id,
+            hasAvatar = true,
+            avatarUrl = $"/api/auth/customer/{customer.Id}/avatar"
+        });
+    }
+
+    [HttpGet("customer/{id:guid}/avatar")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetCustomerAvatar(Guid id, CancellationToken ct)
+    {
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (customer is null || string.IsNullOrWhiteSpace(customer.AvatarPath))
+            return NotFound();
+
+        var parts = customer.AvatarPath.Split('|');
+        var fileName = parts[0];
+        var contentType = parts.Length > 1 ? parts[1] : "image/jpeg";
+        var fullPath = Path.Combine(Directory.GetCurrentDirectory(), "App_Data", "avatars", fileName);
+        if (!System.IO.File.Exists(fullPath))
+            return NotFound();
+
+        return PhysicalFile(fullPath, contentType);
     }
 }
 

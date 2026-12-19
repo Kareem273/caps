@@ -14,12 +14,17 @@ using YallaMatch.Infrastructure.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<INotificationService, NotificationService>();
+builder.Services.AddSingleton<VideoUploadProcessor>();
+builder.Services.AddSingleton<VideoUploadQueueSignal>();
 builder.Services.AddScoped<IVenueAuthorizationService, VenueAuthorizationService>();
 builder.Services.AddScoped<ICourtSlotLockService, CourtSlotLockService>();
 builder.Services.AddHostedService<OutboxRealtimeDispatcher>();
+builder.Services.AddHostedService<OpenMatchDailyHostedService>();
+builder.Services.AddHostedService<VideoUploadHostedService>();
 
 builder.Services.AddResponseCompression(options =>
 {
@@ -48,7 +53,7 @@ builder.Services.AddCors(options =>
     {
         if (builder.Environment.IsDevelopment() && allowedOrigins.Length == 0)
         {
-            policy.WithOrigins("http://localhost:5174", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:5173")
+            policy.SetIsOriginAllowed(_ => true)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .AllowCredentials();
@@ -161,7 +166,11 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<YallaMatchDbContext>();
     if (db.Database.IsRelational())
     {
-        await db.Database.MigrateAsync();
+        var pending = await db.Database.GetPendingMigrationsAsync();
+        if (pending.Any())
+        {
+            await db.Database.MigrateAsync();
+        }
     }
     await DbSeeder.SeedAsync(db, app.Environment.IsDevelopment());
 }

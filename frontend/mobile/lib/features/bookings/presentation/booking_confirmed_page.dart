@@ -73,7 +73,7 @@ class BookingConfirmedPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const YallaBrandBadge(),
+              const YallaBrandBadge(showAccountButton: false),
               Expanded(
                 child: ResponsiveBody(
                   maxWidth: 480,

@@ -7,7 +7,9 @@ public enum UserRole
     SuperAdmin = 0,
     Admin = 1,
     CourtOwner = 2,
-    Customer = 3
+    Customer = 3,
+    Referee = 4,
+    Staff = 5
 }
 
 public enum ReservationStatus

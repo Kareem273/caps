@@ -27,6 +27,13 @@ public sealed class YallaMatchDbContext(DbContextOptions<YallaMatchDbContext> op
     public DbSet<TournamentMatch> TournamentMatches => Set<TournamentMatch>();
     public DbSet<OpenMatch> OpenMatches => Set<OpenMatch>();
     public DbSet<OpenMatchPlayer> OpenMatchPlayers => Set<OpenMatchPlayer>();
+    public DbSet<OpenMatchTemplate> OpenMatchTemplates => Set<OpenMatchTemplate>();
+    public DbSet<RefereeProfile> RefereeProfiles => Set<RefereeProfile>();
+    public DbSet<MatchRecord> MatchRecords => Set<MatchRecord>();
+    public DbSet<MatchPlayerStat> MatchPlayerStats => Set<MatchPlayerStat>();
+    public DbSet<MatchVideo> MatchVideos => Set<MatchVideo>();
+    public DbSet<VideoUploadJob> VideoUploadJobs => Set<VideoUploadJob>();
+    public DbSet<AppNotification> AppNotifications => Set<AppNotification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
@@ -231,6 +238,7 @@ public sealed class YallaMatchDbContext(DbContextOptions<YallaMatchDbContext> op
             om.Property(x => x.CancellationReason).HasMaxLength(240);
             om.Property(x => x.CourtBookingPrice).HasPrecision(18, 2);
             om.Property(x => x.PerPlayerPrice).HasPrecision(18, 2);
+            om.Property(x => x.Version).IsConcurrencyToken();
             om.Property(x => x.SportType)
                 .HasConversion(v => v.ToString(), v => ParseCourtSportType(v))
                 .HasMaxLength(32);
@@ -239,6 +247,7 @@ public sealed class YallaMatchDbContext(DbContextOptions<YallaMatchDbContext> op
                 .HasForeignKey(x => x.CourtId)
                 .OnDelete(DeleteBehavior.Restrict);
             om.HasIndex(x => new { x.SportType, x.Status, x.Date });
+            om.HasIndex(x => new { x.CourtId, x.Date, x.TemplateId, x.FromHour }).IsUnique().HasFilter("[TemplateId] IS NOT NULL");
         });
 
         modelBuilder.Entity<OpenMatchPlayer>(omp =>
@@ -246,6 +255,7 @@ public sealed class YallaMatchDbContext(DbContextOptions<YallaMatchDbContext> op
             omp.Property(x => x.PlayerName).HasMaxLength(120).IsRequired();
             omp.Property(x => x.CustomerSessionId).HasMaxLength(64);
             omp.Property(x => x.TrackingCode).HasMaxLength(40);
+            omp.Property(x => x.AssignedTeam).HasMaxLength(16).IsRequired();
             omp.Property(x => x.AmountDue).HasPrecision(18, 2);
             omp.HasOne(x => x.OpenMatch)
                 .WithMany(m => m.Players)
@@ -259,6 +269,75 @@ public sealed class YallaMatchDbContext(DbContextOptions<YallaMatchDbContext> op
             omp.HasIndex(x => new { x.CustomerSessionId, x.JoinedAtUtc });
             omp.HasIndex(x => x.QrToken).IsUnique().HasFilter("[QrToken] IS NOT NULL");
             omp.HasIndex(x => x.TrackingCode).IsUnique().HasFilter("[TrackingCode] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<OpenMatchTemplate>(t =>
+        {
+            t.Property(x => x.PerPlayerPrice).HasPrecision(18, 2);
+            t.Property(x => x.DaysOfWeekCsv).HasMaxLength(120);
+            t.HasOne(x => x.Court).WithMany().HasForeignKey(x => x.CourtId).OnDelete(DeleteBehavior.Cascade);
+            t.HasIndex(x => x.CourtId).IsUnique();
+            t.HasIndex(x => x.IsEnabled);
+        });
+
+        modelBuilder.Entity<RefereeProfile>(r =>
+        {
+            r.Property(x => x.FullName).HasMaxLength(140).IsRequired();
+            r.Property(x => x.Email).HasMaxLength(180).IsRequired();
+            r.Property(x => x.Area).HasMaxLength(120).IsRequired();
+            r.HasIndex(x => x.SubjectId).IsUnique();
+            r.HasIndex(x => new { x.Area, x.IsActive });
+        });
+
+        modelBuilder.Entity<MatchRecord>(m =>
+        {
+            m.Property(x => x.Area).HasMaxLength(120).IsRequired();
+            m.Property(x => x.Date).HasMaxLength(10).IsRequired();
+            m.Property(x => x.WinningTeam).HasMaxLength(16);
+            m.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
+            m.HasOne(x => x.Court).WithMany().HasForeignKey(x => x.CourtId).OnDelete(DeleteBehavior.Restrict);
+            m.HasMany(x => x.Players).WithOne(p => p.Match).HasForeignKey(p => p.MatchId).OnDelete(DeleteBehavior.Cascade);
+            m.HasOne(x => x.Video).WithOne(v => v.Match).HasForeignKey<MatchVideo>(v => v.MatchId).OnDelete(DeleteBehavior.Cascade);
+            m.HasIndex(x => new { x.RefereeUserId, x.Date });
+            m.HasIndex(x => x.ReservationId).IsUnique().HasFilter("[ReservationId] IS NOT NULL");
+            m.HasIndex(x => x.OpenMatchId).IsUnique().HasFilter("[OpenMatchId] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<MatchPlayerStat>(p =>
+        {
+            p.Property(x => x.GuestName).HasMaxLength(140);
+            p.Property(x => x.Team).HasMaxLength(16).IsRequired();
+            p.HasIndex(x => x.CustomerId);
+            p.HasIndex(x => new { x.MatchId, x.CustomerId });
+        });
+
+        modelBuilder.Entity<MatchVideo>(v =>
+        {
+            v.Property(x => x.YoutubeUrl).HasMaxLength(500).IsRequired();
+            v.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            v.HasIndex(x => x.MatchId).IsUnique();
+        });
+
+        modelBuilder.Entity<VideoUploadJob>(j =>
+        {
+            j.Property(x => x.SourceType).HasMaxLength(32).IsRequired();
+            j.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
+            j.Property(x => x.LocalFilePath).HasMaxLength(400).IsRequired();
+            j.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            j.Property(x => x.YoutubeUrl).HasMaxLength(500);
+            j.Property(x => x.ErrorMessage).HasMaxLength(500);
+            j.HasIndex(x => new { x.Status, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<AppNotification>(n =>
+        {
+            n.Property(x => x.RecipientSessionId).HasMaxLength(64);
+            n.Property(x => x.Type).HasMaxLength(48).IsRequired();
+            n.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            n.Property(x => x.Body).HasMaxLength(500).IsRequired();
+            n.Property(x => x.ReferenceId).HasMaxLength(64);
+            n.HasIndex(x => new { x.RecipientUserId, x.IsRead, x.CreatedAtUtc });
+            n.HasIndex(x => new { x.RecipientSessionId, x.IsRead, x.CreatedAtUtc });
         });
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

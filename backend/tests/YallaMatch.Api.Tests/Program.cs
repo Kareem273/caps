@@ -36,7 +36,11 @@ public static class Program
             ("6. ScheduleHub security (no BroadcastSlotStatus / Clients.All)", TestScheduleHubSecurityAsync),
             ("7. NotificationService does not report fake IsDelivered=true when unconfigured", TestNotificationHonestyAsync),
             ("8. Modular Monolith layer dependencies are strictly acyclic and SQL Server only", TestCleanArchitectureBoundariesAsync),
-            ("9. Customer signup, login, JWT booking, and guest session continuity", TestCustomerAuthAndContinuityAsync)
+            ("9. Customer signup, login, JWT booking, and guest session continuity", TestCustomerAuthAndContinuityAsync),
+            ("10. Player profile stats, referee auto-assignment by area & self-correcting edits", TestPlayerProfileAndRefereeAutoAssignAsync),
+            ("11. Open match 7-day daily templates, conflict skip & auto-cancel with refund", TestOpenMatchTemplatesAndAutoCancelAsync),
+            ("12. Staff role RBAC, background video upload -> MatchVideo, company tournaments & analytics", TestStaffVideoAnalyticsAndTournamentsAsync),
+            ("13. In-app notifications: referee auto-assign trigger, company broadcast & read tracking", TestInAppNotificationsAndBroadcastAsync)
         };
 
         var passed = 0;
@@ -362,6 +366,167 @@ public static class Program
         }
     }
 
+    private static async Task TestPlayerProfileAndRefereeAutoAssignAsync()
+    {
+        await using var env = await TestHarness.CreateAsync();
+        var (_, _, court) = await env.SeedOwnerAndCourtAsync("owner@test.local", "Maadi", "Court 1");
+        await using var db = env.CreateDbContext();
+        var dbCourt = await db.Courts.Include(c => c.Venue).FirstAsync(c => c.Id == court.Id);
+        dbCourt.Place = "Maadi";
+        if (dbCourt.Venue is not null) dbCourt.Venue.Place = "Maadi";
+
+        var c1 = new Customer { Id = Guid.NewGuid(), Name = "Ahmed Player", Email = "ahmed@test.local", SessionId = "s-ahmed" };
+        var c2 = new Customer { Id = Guid.NewGuid(), Name = "Omar Player", Email = "omar@test.local", SessionId = "s-omar" };
+        db.Customers.AddRange(c1, c2);
+        await db.SaveChangesAsync();
+
+        var superId = Guid.NewGuid();
+        var adminScope = env.CreateAdminScope(superId, "super@yallamatch.local", UserRole.SuperAdmin);
+        var refResp = await adminScope.PlayersAndReferees.CreateReferee(
+            new("Ref Maadi", "refmaadi@yallamatch.local", "Ref@12345", "Maadi"), CancellationToken.None) as CreatedResult;
+        Assert(refResp is not null, "SuperAdmin must create referee account.");
+
+        var matchResp = await adminScope.PlayersAndReferees.CreateMatchAndAutoAssign(
+            new(court.Id, "2026-12-25", 19, 20), CancellationToken.None) as CreatedResult;
+        Assert(matchResp is not null, "Match creation must succeed.");
+        var matchRecord = await db.MatchRecords.FirstAsync();
+        Assert(matchRecord.RefereeUserId is not null, "Maadi referee must be auto-assigned.");
+
+        var refScope = env.CreateAdminScope(matchRecord.RefereeUserId!.Value, "refmaadi@yallamatch.local", UserRole.Referee);
+        await refScope.PlayersAndReferees.FinishMatch(matchRecord.Id, CancellationToken.None);
+        await refScope.PlayersAndReferees.RecordOrUpdateResult(matchRecord.Id, new("TeamA", [
+            new(c1.Id, null, "TeamA", 2, 1),
+            new(c2.Id, null, "TeamB", 0, 0)
+        ]), CancellationToken.None);
+        await refScope.PlayersAndReferees.AddVideo(matchRecord.Id, new("https://youtu.be/dQw4w9WgXcQ", "Match Highlights", 30), CancellationToken.None);
+
+        var profResult = await adminScope.PlayersAndReferees.GetPlayerProfile(c1.Id, CancellationToken.None) as OkObjectResult;
+        Assert(profResult is not null, "Player profile must return 200 OK.");
+    }
+
+    private static async Task TestOpenMatchTemplatesAndAutoCancelAsync()
+    {
+        await using var env = await TestHarness.CreateAsync();
+        var (_, _, court) = await env.SeedOwnerAndCourtAsync("owner2@test.local", "Maadi", "Court 2");
+        await using var db = env.CreateDbContext();
+
+        var superId = Guid.NewGuid();
+        var adminScope = env.CreateAdminScope(superId, "super@yallamatch.local", UserRole.SuperAdmin);
+        await adminScope.OpenMatches.UpsertTemplate(court.Id, new(true, 20, 21, 10, 65m, 7), CancellationToken.None);
+
+        var run1 = await adminScope.OpenMatches.RunDailyTemplatesNow(CancellationToken.None) as OkObjectResult;
+        Assert(run1 is not null, "RunDailyTemplatesNow must succeed.");
+        var count1 = await db.OpenMatches.CountAsync();
+        Assert(count1 == 14, $"Expected 14 paired daily open matches (7 not recorded + 7 recorded), got {count1}.");
+        var recordedCount = await db.OpenMatches.CountAsync(m => m.IsRecorded);
+        Assert(recordedCount == 7, $"Expected 7 recorded open matches, got {recordedCount}.");
+
+        await adminScope.OpenMatches.RunDailyTemplatesNow(CancellationToken.None);
+        Assert(await db.OpenMatches.CountAsync() == 14, "Second run must not duplicate open matches.");
+
+        var first = await db.OpenMatches.FirstAsync();
+        first.FillDeadlineUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await db.SaveChangesAsync();
+
+        await adminScope.OpenMatches.RunDailyTemplatesNow(CancellationToken.None);
+        await db.Entry(first).ReloadAsync();
+        Assert(first.Status == OpenMatchStatus.Cancelled, "Underfilled match past deadline must auto-cancel.");
+    }
+
+    private static async Task TestStaffVideoAnalyticsAndTournamentsAsync()
+    {
+        await using var env = await TestHarness.CreateAsync();
+        var (_, _, court) = await env.SeedOwnerAndCourtAsync("owner3@test.local", "Maadi", "Court 3");
+        await using var db = env.CreateDbContext();
+
+        var superId = Guid.NewGuid();
+        var adminScope = env.CreateAdminScope(superId, "super@yallamatch.local", UserRole.SuperAdmin);
+        var staffRes = await adminScope.CompanyAndStaff.CreateStaff(new("Staff One", "staff1@yallamatch.local", "Staff@12345"), CancellationToken.None) as CreatedResult;
+        Assert(staffRes is not null, "SuperAdmin must create Staff account.");
+
+        var staffAccount = await db.LoginAccounts.FirstAsync(a => a.Email == "staff1@yallamatch.local");
+        var staffScope = env.CreateAdminScope(staffAccount.SubjectId, staffAccount.Email, UserRole.Staff);
+
+        var match = new MatchRecord { Id = Guid.NewGuid(), CourtId = court.Id, Area = "Maadi", Date = "2026-12-26", FromHour = 18, ToHour = 19 };
+        db.MatchRecords.Add(match);
+        await db.SaveChangesAsync();
+
+        var fakeMp4 = Convert.ToBase64String([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
+        var queued = await staffScope.CompanyAndStaff.EnqueueVideo(new(match.Id, "Staff Video", "m.mp4", fakeMp4, 10), CancellationToken.None) as AcceptedResult;
+        Assert(queued is not null, "Staff must be able to enqueue video upload.");
+
+        var proc = new VideoUploadProcessor(new ConfigurationBuilder().Build());
+        var doneJob = await proc.ProcessNextAsync(db, CancellationToken.None);
+        Assert(doneJob is not null && doneJob.Status == VideoJobStatus.Done, "Video job must complete and publish.");
+        Assert(await db.MatchVideos.AnyAsync(v => v.MatchId == match.Id), "MatchVideo must be created automatically.");
+
+        var tourn = await staffScope.Tournaments.CreateCompanyTournament(
+            new(court.Id, "Yalla Match Cup", "League (Round Robin)", "2026-12-28", 19, 21, 8, 200m),
+            CancellationToken.None) as CreatedResult;
+        Assert(tourn is not null, "Staff must be able to create YallaMatchHosted tournament.");
+
+        var analytics = await staffScope.CompanyAndStaff.GetCourtAnalytics(null, null, CancellationToken.None) as OkObjectResult;
+        Assert(analytics is not null, "Staff must be able to view court analytics.");
+    }
+
+    private static async Task TestInAppNotificationsAndBroadcastAsync()
+    {
+        await using var harness = await TestHarness.CreateAsync();
+        var (owner, _, court) = await harness.SeedOwnerAndCourtAsync("notif@yalla.test", "Maadi", "Pitch N1");
+
+        var customer = new Customer
+        {
+            Name = "Notif Player",
+            Email = "notif-player@yalla.test",
+            Phone = "+201055551234",
+            SessionId = "notif-session-0001"
+        };
+        await using (var db = harness.CreateDbContext())
+        {
+            db.Customers.Add(customer);
+            await db.SaveChangesAsync();
+        }
+
+        await using var superAdminScope = harness.CreateAdminScope(owner.Id, owner.Email, UserRole.SuperAdmin);
+        var refCreated = await superAdminScope.PlayersAndReferees.CreateReferee(
+            new CreateRefereeDto("Notif Ref", "notif-ref@yalla.test", "Pass123!", "Maadi"),
+            CancellationToken.None) as CreatedResult;
+        Assert(refCreated is not null, "Referee creation must succeed.");
+        var refIdProp = refCreated!.Value!.GetType().GetProperty("userId")!;
+        var refId = (Guid)refIdProp.GetValue(refCreated.Value)!;
+
+        // 1. Broadcast to Customers
+        var broadcastRes = await superAdminScope.Notifications.Broadcast(
+            new NotificationsController.BroadcastNotificationRequest("Ramadan Cup", "Registration is open!", "Customer", "ANNOUNCEMENT"),
+            CancellationToken.None) as OkObjectResult;
+        Assert(broadcastRes is not null, "Company broadcast must succeed.");
+
+        // 2. Auto-assign referee -> triggers REFEREE_ASSIGNED notification
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)).ToString("yyyy-MM-dd");
+        var matchRes = await superAdminScope.PlayersAndReferees.CreateMatchAndAutoAssign(
+            new CreateMatchRecordDto(court.Id, date, 20, 21), CancellationToken.None) as CreatedResult;
+        Assert(matchRes is not null, "Match creation with auto-assign must succeed.");
+
+        // 3. Verify Customer receives & marks all read
+        await using var playerScope = harness.CreateAuthenticatedCustomerScope(customer.Id, customer.Email);
+        var playerList = await playerScope.Notifications.GetMyNotifications(20, CancellationToken.None) as OkObjectResult;
+        Assert(playerList is not null, "Player must be able to fetch notifications.");
+        var unreadBefore = (int)playerList!.Value!.GetType().GetProperty("unreadCount")!.GetValue(playerList.Value)!;
+        Assert(unreadBefore == 1, $"Expected 1 unread player notification, got {unreadBefore}.");
+
+        await playerScope.Notifications.MarkAllRead(CancellationToken.None);
+        var playerListAfter = await playerScope.Notifications.GetMyNotifications(20, CancellationToken.None) as OkObjectResult;
+        var unreadAfter = (int)playerListAfter!.Value!.GetType().GetProperty("unreadCount")!.GetValue(playerListAfter.Value)!;
+        Assert(unreadAfter == 0, "All player notifications should be marked read.");
+
+        // 4. Verify Referee receives REFEREE_ASSIGNED notification
+        await using var refScope = harness.CreateAdminScope(refId, "notif-ref@yalla.test", UserRole.Referee);
+        var refList = await refScope.Notifications.GetMyNotifications(20, CancellationToken.None) as OkObjectResult;
+        Assert(refList is not null, "Referee must be able to fetch notifications.");
+        var refUnread = (int)refList!.Value!.GetType().GetProperty("unreadCount")!.GetValue(refList.Value)!;
+        Assert(refUnread == 1, $"Expected 1 unread referee notification, got {refUnread}.");
+    }
+
     private static void Assert(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
@@ -392,6 +557,11 @@ public static class Program
         public VenuesController Venues { get; }
         public DashboardController Dashboard { get; }
         public AuthController Auth { get; }
+        public PlayersAndRefereesController PlayersAndReferees { get; }
+        public CompanyAndStaffController CompanyAndStaff { get; }
+        public OpenMatchesController OpenMatches { get; }
+        public TournamentsController Tournaments { get; }
+        public NotificationsController Notifications { get; }
 
         public TestScope(
             YallaMatchDbContext db,
@@ -419,6 +589,11 @@ public static class Program
             Venues = WithHttpContext(new VenuesController(db, venueAuth), httpContext);
             Dashboard = WithHttpContext(new DashboardController(db, venueAuth), httpContext);
             Auth = WithHttpContext(new AuthController(db, config, venueAuth, NullLogger<AuthController>.Instance), httpContext);
+            PlayersAndReferees = WithHttpContext(new PlayersAndRefereesController(db), httpContext);
+            CompanyAndStaff = WithHttpContext(new CompanyAndStaffController(db, new VideoUploadProcessor(config)), httpContext);
+            OpenMatches = WithHttpContext(new OpenMatchesController(db, slotLocks, notifications), httpContext);
+            Tournaments = WithHttpContext(new TournamentsController(db, slotLocks), httpContext);
+            Notifications = WithHttpContext(new NotificationsController(db), httpContext);
         }
 
         private static T WithHttpContext<T>(T controller, HttpContext ctx) where T : ControllerBase

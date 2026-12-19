@@ -1295,8 +1295,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
                                     const SizedBox(height: 2),
                                     Text(
                                       isAr
-                                          ? '$openCount مسابقات مفتوحة · كل فريق يدفع نص الحجز'
-                                          : '$openCount open · each team pays 50% court fee',
+                                          ? '$openCount بطولات يلا ماتش مفتوحة للمشاركة'
+                                          : '$openCount Yalla Match tournaments open',
                                       style: TextStyle(
                                         color: Colors.white70,
                                         fontSize: r.scaled(12, min: 11, max: 13.5),
@@ -1305,17 +1305,6 @@ class _TournamentsPageState extends State<TournamentsPage> {
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              StatusPillBadge(
-                                label: isAr ? 'نظّم' : 'Host',
-                                leadingIcon: Icons.add_rounded,
-                                tone: StatusPillTone.emerald,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: r.scaled(12, min: 10, max: 14),
-                                  vertical: 7,
-                                ),
-                                onTap: _openCreateFriendlyDialog,
                               ),
                             ],
                           ),

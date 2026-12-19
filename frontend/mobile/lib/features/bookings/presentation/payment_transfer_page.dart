@@ -261,6 +261,7 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
               YallaTabHeader(
                 title: isAr ? 'الدفع' : 'Payment',
                 showLogo: false,
+                showAccountButton: false,
               ),
               Expanded(
                 child: ResponsiveBody(

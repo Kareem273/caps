@@ -50,6 +50,8 @@ const emptyForm: CourtForm = {
 export default function Courts() {
   const [courts, setCourts] = useState<ApiCourt[]>([]);
   const [reservations, setReservations] = useState<ApiReservation[]>([]);
+  const [openPlayByCourt, setOpenPlayByCourt] = useState<Record<string, boolean>>({});
+  const [togglingCourtId, setTogglingCourtId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -64,10 +66,17 @@ export default function Courts() {
   const load = () => {
     setError('');
     setLoading(true);
-    Promise.all([apiGet<ApiCourt[]>('/courts?mine=true'), apiGet<ApiReservation[]>('/reservations')])
-      .then(([courtData, reservationData]) => {
+    Promise.all([
+      apiGet<ApiCourt[]>('/courts?mine=true'),
+      apiGet<ApiReservation[]>('/reservations'),
+      apiGet<Array<{ courtId: string; isEnabled: boolean }>>('/open-matches/owner-templates').catch(() => []),
+    ])
+      .then(([courtData, reservationData, tplData]) => {
         setCourts(courtData);
         setReservations(reservationData);
+        const map: Record<string, boolean> = {};
+        for (const t of tplData || []) map[t.courtId] = !!t.isEnabled;
+        setOpenPlayByCourt(map);
       })
       .catch(() => setError('Could not load courts from the API.'))
       .finally(() => setLoading(false));
@@ -77,6 +86,20 @@ export default function Courts() {
 
   const updateForm = (field: keyof CourtForm, value: string) => setForm(current => ({ ...current, [field]: value }));
   const updateEditForm = (field: keyof CourtForm, value: string) => setEditForm(current => ({ ...current, [field]: value }));
+
+  const toggleOpenPlay = async (court: ApiCourt) => {
+    const next = !openPlayByCourt[court.id];
+    setTogglingCourtId(court.id);
+    setError('');
+    try {
+      await apiAdmin(`/open-matches/owner-templates/${court.id}/toggle`, 'PUT', { isEnabled: next });
+      setOpenPlayByCourt(curr => ({ ...curr, [court.id]: next }));
+    } catch {
+      setError('Could not update Open Play approval for this court.');
+    } finally {
+      setTogglingCourtId(null);
+    }
+  };
 
   const openEditDialog = (court: ApiCourt) => {
     setEditingCourt(court);
@@ -231,6 +254,24 @@ export default function Courts() {
               <p>Payment {court.paymentPhone || '—'}</p>
               <p className="flex items-center gap-1 truncate"><MapPin className="w-3 h-3 shrink-0" />{court.place}</p>
             </div>
+            {normalizeSport(court.sportType) === 'Football' && (
+              <div className="pt-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={openPlayByCourt[court.id] ? 'default' : 'outline'}
+                  disabled={togglingCourtId === court.id}
+                  onClick={() => void toggleOpenPlay(court)}
+                  className="w-full h-8 text-xs font-semibold"
+                >
+                  {togglingCourtId === court.id
+                    ? 'Saving...'
+                    : openPlayByCourt[court.id]
+                      ? 'Open Play Approved (Auto-Renew) ✓'
+                      : 'Approve Open Play (Auto-Renew)'}
+                </Button>
+              </div>
+            )}
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-border/40 dark:border-white/[0.06] text-xs">
             {court.locationUrl ? (

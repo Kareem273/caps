@@ -35,7 +35,8 @@ public sealed record CreateReservationRequest(
     int FromHour,
     int ToHour,
     string? CustomerName,
-    string? CustomerPhone);
+    string? CustomerPhone,
+    bool IsRecorded = false);
 
 public sealed record CreateOfflineReservationRequest(
     Guid CourtId,
@@ -43,7 +44,8 @@ public sealed record CreateOfflineReservationRequest(
     int FromHour,
     int ToHour,
     string? CustomerName,
-    string? CustomerPhone);
+    string? CustomerPhone,
+    bool IsRecorded = false);
 
 public sealed record ManageCourtSlotRequest(
     string Date,

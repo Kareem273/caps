@@ -535,6 +535,7 @@ class _TournamentDetailsPageState extends State<TournamentDetailsPage> {
               YallaTabHeader(
                 title: isAr ? 'تفاصيل المسابقة' : 'Tournament Details',
                 showLogo: false,
+                showAccountButton: false,
               ),
               Expanded(
                 child: _isLoading

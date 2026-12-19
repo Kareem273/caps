@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -841,5 +842,111 @@ public sealed class TournamentsController(
             tournament.Status = FriendlyTournamentStatus.AlmostFull;
         else
             tournament.Status = FriendlyTournamentStatus.Open;
+    }
+
+    public sealed record CreateCompanyTournamentDto(
+        Guid CourtId,
+        string Title,
+        string Format,
+        string Date,
+        int FromHour,
+        int ToHour,
+        int MaxTeams,
+        decimal TeamShareAmount);
+
+    [HttpPost("company")]
+    [Authorize(Roles = $"{nameof(UserRole.SuperAdmin)},{nameof(UserRole.Staff)}")]
+    public async Task<IActionResult> CreateCompanyTournament([FromBody] CreateCompanyTournamentDto req, CancellationToken ct)
+    {
+        var court = await db.Courts.FirstOrDefaultAsync(c => c.Id == req.CourtId, ct);
+        if (court is null) return NotFound(new { message = "Court not found." });
+
+        var tournament = new FriendlyTournament
+        {
+            Id = Guid.NewGuid(),
+            VenueId = court.VenueId,
+            CourtId = court.Id,
+            OrganizerSessionId = "yalla-match-company",
+            Title = req.Title.Trim(),
+            SportType = court.SportType,
+            Format = string.IsNullOrWhiteSpace(req.Format) ? "League (Round Robin)" : req.Format.Trim(),
+            Date = req.Date,
+            EndDate = req.Date,
+            FromHour = req.FromHour,
+            ToHour = req.ToHour,
+            CourtBookingPrice = court.Price * Math.Max(1, req.ToHour - req.FromHour),
+            TeamShareAmount = req.TeamShareAmount,
+            ActivationFeeAmount = 0m,
+            ActivationPaymentStatus = PaymentStatus.Approved,
+            MaxTeams = req.MaxTeams,
+            Status = FriendlyTournamentStatus.Open,
+            IsYallaMatchHosted = true,
+            RegistrationDeadlineUtc = DateTimeOffset.UtcNow.AddDays(7),
+            PaymentDeadlineUtc = DateTimeOffset.UtcNow.AddDays(7)
+        };
+
+        db.FriendlyTournaments.Add(tournament);
+        await db.SaveChangesAsync(ct);
+
+        return Created($"/api/tournaments/{tournament.Id}", new
+        {
+            tournament.Id,
+            tournament.Title,
+            tournament.Format,
+            status = tournament.Status.ToString(),
+            tournament.IsYallaMatchHosted,
+            tournament.MaxTeams
+        });
+    }
+
+    [HttpGet("{id:guid}/standings")]
+    public async Task<IActionResult> GetStandings(Guid id, CancellationToken ct)
+    {
+        var tournament = await db.FriendlyTournaments
+            .AsNoTracking()
+            .Include(t => t.Teams)
+            .Include(t => t.Matches)
+            .FirstOrDefaultAsync(t => t.Id == id, ct);
+
+        if (tournament is null) return NotFound();
+
+        var table = tournament.Teams
+            .Where(t => t.Status != TournamentTeamStatus.Withdrawn && t.Status != TournamentTeamStatus.Rejected)
+            .ToDictionary(t => t.TeamName, t => new int[7]); // [P, W, D, L, GF, GA, Pts]
+
+        foreach (var m in tournament.Matches.Where(m => m.IsCompleted && m.HomeScore != null && m.AwayScore != null))
+        {
+            if (!table.TryGetValue(m.HomeTeamName, out var home) || !table.TryGetValue(m.AwayTeamName, out var away))
+                continue;
+
+            var hs = m.HomeScore!.Value;
+            var as_ = m.AwayScore!.Value;
+            home[0]++; away[0]++;
+            home[4] += hs; home[5] += as_;
+            away[4] += as_; away[5] += hs;
+
+            if (hs > as_) { home[1]++; home[6] += 3; away[3]++; }
+            else if (as_ > hs) { away[1]++; away[6] += 3; home[3]++; }
+            else { home[2]++; away[2]++; home[6]++; away[6]++; }
+        }
+
+        var rows = table.Select(kv => new
+        {
+            teamName = kv.Key,
+            played = kv.Value[0],
+            won = kv.Value[1],
+            drawn = kv.Value[2],
+            lost = kv.Value[3],
+            goalsFor = kv.Value[4],
+            goalsAgainst = kv.Value[5],
+            goalDifference = kv.Value[4] - kv.Value[5],
+            points = kv.Value[6]
+        })
+        .OrderByDescending(r => r.points)
+        .ThenByDescending(r => r.goalDifference)
+        .ThenByDescending(r => r.goalsFor)
+        .ToList();
+
+        return Ok(rows);
     }
 }
