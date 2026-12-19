@@ -579,20 +579,6 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
     }
 
     final profile = CustomerSession.authNotifier.value;
-    if (match['isLadiesOnly'] == true &&
-        (profile?.gender ?? '').toLowerCase() != 'female') {
-      final msg = (profile == null || (profile.gender ?? '').isEmpty)
-          ? (isAr
-              ? 'هذا الحجز مخصص للبنات فقط (Ladies Only). سجّل دخولك وحدد النوع (أنثى) في حسابك أولاً.'
-              : 'This match is Ladies Only. Sign in and set your gender to Female in your profile first.')
-          : (isAr
-              ? 'عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه.'
-              : 'Sorry, this Open Play match is Ladies Only.');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
-      return;
-    }
     final titleCtrl = TextEditingController();
     final nameCtrl = TextEditingController(text: profile?.name ?? '');
     final phoneCtrl = TextEditingController(text: profile?.phone ?? '');
