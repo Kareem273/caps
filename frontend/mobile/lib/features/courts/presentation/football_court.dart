@@ -74,6 +74,10 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
         allCourts = data;
         isLoading = false;
       });
+      if (_userPos != null) {
+        final updated = await CourtLocationService.prefetchDrivingDistances(data, _userPos);
+        if (updated && mounted) setState(() {});
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
