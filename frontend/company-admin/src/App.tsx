@@ -49,7 +49,7 @@ function KpiSparkline({ seed }: { seed: string }) {
 
 export const App: React.FC = () => {
   const [dark, setDark] = useState<boolean>(() => {
-    const saved = localStorage.getItem('yalla-theme') || localStorage.getItem('ym-company-theme');
+    const saved = localStorage.getItem('ym-company-theme') || localStorage.getItem('yalla-theme');
     return saved ? saved === 'dark' : true;
   });
   const [token, setToken] = useState<string | null>(() => getToken());
@@ -321,7 +321,7 @@ export const App: React.FC = () => {
                   className={`group relative w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all duration-200 outline-none cursor-pointer ${
                     isActive
                       ? 'nav-link-active text-foreground dark:text-white font-semibold'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.06]'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   {isActive && (
@@ -343,7 +343,7 @@ export const App: React.FC = () => {
           </nav>
         </div>
 
-        <div className="p-3.5 border-t border-white/[0.08] space-y-2.5">
+        <div className="p-3.5 border-t border-border/60 dark:border-white/[0.08] space-y-2.5">
           <div className="px-2 text-xs text-muted-foreground truncate">Yalla Match HQ</div>
           <button
             type="button"
@@ -410,7 +410,7 @@ export const App: React.FC = () => {
 
         <div className="relative z-10 px-4 md:px-6 pt-4 space-y-6">
           {notice && (
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400">
               {notice}
             </div>
           )}
@@ -594,8 +594,8 @@ export const App: React.FC = () => {
                         <span
                           className={`ml-2 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                             m.isRecorded
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'bg-white/10 text-muted-foreground'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                              : 'bg-muted dark:bg-white/10 text-muted-foreground'
                           }`}
                         >
                           {m.isRecorded ? 'Recorded' : 'Not Recorded'}
@@ -609,7 +609,7 @@ export const App: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedOpenMatch(m)}
-                          className="rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 px-3 py-1 text-xs font-semibold cursor-pointer"
+                          className="rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-3 py-1 text-xs font-semibold cursor-pointer"
                         >
                           View Players & Ref
                         </button>
@@ -794,7 +794,7 @@ export const App: React.FC = () => {
           <div className="rounded-xl border border-border/60 bg-background/40 p-3.5 text-sm">
             <strong>Assigned Referee: </strong>
             {selectedOpenMatch.referee ? (
-              <span className="text-emerald-400">
+              <span className="text-emerald-600 dark:text-emerald-400">
                 {selectedOpenMatch.referee.fullName} ({selectedOpenMatch.referee.email}) — Area: {selectedOpenMatch.referee.area}
               </span>
             ) : (
@@ -826,11 +826,11 @@ export const App: React.FC = () => {
                 >
                   <div>
                     <strong>{p.playerName}</strong> {p.playerPhone ? `(${p.playerPhone})` : ''}
-                    <span className="ml-2 rounded-full bg-emerald-500/15 text-emerald-400 px-2 py-0.5 font-semibold">
+                    <span className="ml-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 font-semibold">
                       {p.assignedTeam || 'TeamA'}
                     </span>
                     {p.customerId && (
-                      <span className="ml-2 text-[11px] text-emerald-400/80 underline">View stats</span>
+                      <span className="ml-2 text-[11px] text-emerald-600 dark:text-emerald-400/80 underline">View stats</span>
                     )}
                   </div>
                   <span className="text-muted-foreground">{p.amountDue} EGP • {p.paymentStatus}</span>
@@ -870,7 +870,7 @@ export const App: React.FC = () => {
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Hourly Price</div>
-              <div className="font-semibold text-emerald-400">{selectedCourt.price} EGP/hr</div>
+              <div className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedCourt.price} EGP/hr</div>
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Status</div>
@@ -918,7 +918,7 @@ export const App: React.FC = () => {
           <div className="space-y-2 text-sm">
             <div className="flex justify-between rounded-xl border border-border/50 px-3.5 py-2">
               <span className="text-muted-foreground">Status</span>
-              <span className="font-semibold text-emerald-400">{selectedJob.status}</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedJob.status}</span>
             </div>
             <div className="flex justify-between rounded-xl border border-border/50 px-3.5 py-2">
               <span className="text-muted-foreground">Job ID</span>
@@ -951,7 +951,7 @@ export const App: React.FC = () => {
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Status</div>
-              <div className="font-semibold text-emerald-400">{selectedTournament.status}</div>
+              <div className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedTournament.status}</div>
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Teams</div>
@@ -978,7 +978,7 @@ export const App: React.FC = () => {
             </div>
             <div className="flex justify-between rounded-xl border border-border/50 px-3.5 py-2">
               <span className="text-muted-foreground">Assigned Area</span>
-              <span className="font-semibold text-emerald-400">{selectedReferee.area}</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{selectedReferee.area}</span>
             </div>
             <div className="flex justify-between rounded-xl border border-border/50 px-3.5 py-2">
               <span className="text-muted-foreground">Status</span>
@@ -1007,11 +1007,11 @@ export const App: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Goals</div>
-              <div className="text-lg font-bold text-emerald-400">{selectedPlayerProfile.totalGoals ?? 0}</div>
+              <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{selectedPlayerProfile.totalGoals ?? 0}</div>
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Assists</div>
-              <div className="text-lg font-bold text-emerald-400">{selectedPlayerProfile.totalAssists ?? 0}</div>
+              <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{selectedPlayerProfile.totalAssists ?? 0}</div>
             </div>
             <div className="rounded-xl border border-border/50 p-3">
               <div className="text-xs text-muted-foreground">Wins</div>
@@ -1033,7 +1033,7 @@ export const App: React.FC = () => {
                     <strong>{m.courtName}</strong> ({m.date})
                     <span className="ml-2 text-muted-foreground">G: {m.goals} • A: {m.assists}</span>
                   </div>
-                  <span className={m.isWinner ? 'text-emerald-400 font-semibold' : 'text-muted-foreground'}>
+                  <span className={m.isWinner ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-muted-foreground'}>
                     {m.isWinner ? 'Win' : m.winningTeam === 'Draw' ? 'Draw' : 'Loss'}
                   </span>
                 </div>
@@ -1073,7 +1073,7 @@ export const App: React.FC = () => {
                 courts.map((c: any) => (
                   <div key={c.id} className="flex items-center justify-between rounded-xl border border-border/50 px-3.5 py-2 text-xs">
                     <span><strong>{c.name}</strong> ({c.venueName || c.place})</span>
-                    <span className="text-emerald-400 font-semibold">{c.sportType} • {c.price} EGP/hr</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{c.sportType} • {c.price} EGP/hr</span>
                   </div>
                 ))
               )}
@@ -1100,7 +1100,7 @@ export const App: React.FC = () => {
                 (analytics?.courts ?? []).map((c: any) => (
                   <div key={c.courtId} className="flex items-center justify-between rounded-xl border border-border/50 px-3.5 py-2 text-xs">
                     <span><strong>{c.venueName}</strong> — {c.courtName}</span>
-                    <span className="text-emerald-400 font-semibold">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                       {selectedKpi === 'hours'
                         ? `${c.bookedHours}h (${c.occupancyPercent}%)`
                         : `${c.revenueEgp} EGP`}
@@ -1116,7 +1116,7 @@ export const App: React.FC = () => {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-xl border border-border/50 p-3">
                   <div className="text-xs text-muted-foreground">Active Open Matches</div>
-                  <div className="text-lg font-bold text-emerald-400">{openMatches.length}</div>
+                  <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{openMatches.length}</div>
                 </div>
                 <div className="rounded-xl border border-border/50 p-3">
                   <div className="text-xs text-muted-foreground">Active Players</div>
