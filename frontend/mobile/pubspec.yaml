@@ -38,7 +38,7 @@ flutter_launcher_icons:
   web:
     generate: true
   image_path: "assets/images/logo.png"
-  adaptive_icon_background: "#04140A"
+  adaptive_icon_background: "#0D5E32"
   adaptive_icon_foreground: "assets/images/logo.png"
 
 flutter:
