@@ -229,6 +229,7 @@ public static class OpenMatchDailyGenerator
                             : $"{tpl.Court.Name} Open Match",
                         SportType = tpl.Court.SportType,
                         IsRecorded = slot.IsRecorded,
+                        IsLadiesOnly = tpl.IsLadiesOnly,
                         Date = dateStr,
                         FromHour = slot.FromHour,
                         ToHour = slot.ToHour,

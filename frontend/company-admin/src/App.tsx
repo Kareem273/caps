@@ -106,6 +106,7 @@ export const App: React.FC = () => {
   const [tplToHour, setTplToHour] = useState(21);
   const [tplMaxPlayers, setTplMaxPlayers] = useState(10);
   const [tplIsRecorded, setTplIsRecorded] = useState(false);
+  const [tplLadiesOnly, setTplLadiesOnly] = useState(false);
   const [tplPrice, setTplPrice] = useState(65);
 
   useEffect(() => {
@@ -598,6 +599,7 @@ export const App: React.FC = () => {
                     perPlayerPrice: Number(tplPrice) || 65,
                     daysAhead: 7,
                     isRecorded: false,
+                    isLadiesOnly: tplLadiesOnly,
                     daysOfWeekCsv: '0,1,2,3,4,5,6',
                   });
                   setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00 consecutive alternating slots).`);
@@ -677,12 +679,25 @@ export const App: React.FC = () => {
                       }
                     )}
                   </div>
-                  <button
-                    type="submit"
-                    className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 text-sm flex items-center gap-2 cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" /> Save & Generate Open Play
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTplLadiesOnly((v) => !v)}
+                      className={`rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                        tplLadiesOnly
+                          ? 'border-pink-500/50 bg-pink-500/15 text-pink-600 dark:text-pink-400'
+                          : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {tplLadiesOnly ? 'Ladies Only (بنات فقط) ✓' : 'Mixed (للجميع)'}
+                    </button>
+                    <button
+                      type="submit"
+                      className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 text-sm flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4" /> Save & Generate Open Play
+                    </button>
+                  </div>
                 </div>
               </form>
 
@@ -704,12 +719,38 @@ export const App: React.FC = () => {
                         >
                           {m.isRecorded ? 'Recorded' : 'Not Recorded'}
                         </span>
+                        {m.isLadiesOnly && (
+                          <span className="ml-2 rounded-full border border-pink-500/35 bg-pink-500/15 text-pink-600 dark:text-pink-400 px-2.5 py-0.5 text-[11px] font-semibold">
+                            Ladies Only
+                          </span>
+                        )}
                         <span className="ml-2 text-xs text-muted-foreground">
                           {m.joinedCount ?? 0}/{m.maxPlayers} players • {m.perPlayerPrice} EGP • {m.status}
                           {m.referee ? ` • Ref: ${m.referee.fullName} (${m.referee.area})` : ' • No Referee Assigned'}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await companySend(`/company/open-matches/${m.id}/ladies-only`, 'PUT', {
+                              isLadiesOnly: !m.isLadiesOnly,
+                            });
+                            setNotice(
+                              !m.isLadiesOnly
+                                ? 'Marked as Ladies Only (بنات فقط).'
+                                : 'Changed to Mixed / All players.',
+                            );
+                            await loadData();
+                          }}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold border cursor-pointer ${
+                            m.isLadiesOnly
+                              ? 'border-pink-500/40 bg-pink-500/15 text-pink-600 dark:text-pink-400'
+                              : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {m.isLadiesOnly ? 'Ladies Only ✓' : 'Make Ladies Only'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setSelectedOpenMatch(m)}

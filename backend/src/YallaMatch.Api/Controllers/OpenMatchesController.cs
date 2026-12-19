@@ -64,6 +64,7 @@ public sealed class OpenMatchesController(
                 m.CancellationReason,
                 m.CreatedAtUtc,
                 m.IsRecorded,
+                m.IsLadiesOnly,
                 Players = m.Players
                     .Where(p => !p.IsWithdrawn)
                     .OrderBy(p => p.JoinedAtUtc)
@@ -150,7 +151,8 @@ public sealed class OpenMatchesController(
                 playerDtos,
                 refInfo?.FullName,
                 refInfo?.Area,
-                m.IsRecorded);
+                m.IsRecorded,
+                m.IsLadiesOnly);
         }).ToList();
 
         return Ok(dtos);
@@ -302,6 +304,25 @@ public sealed class OpenMatchesController(
 
         if (string.IsNullOrWhiteSpace(playerName) || string.IsNullOrWhiteSpace(playerPhone))
             return BadRequest("Your name and phone number are required to join.");
+
+        if (match.IsLadiesOnly)
+        {
+            if (customer is null || string.IsNullOrWhiteSpace(customer.Gender))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "هذا الحجز مخصص للبنات فقط (Ladies Only). يرجى تسجيل الدخول وتحديد النوع (أنثى) في حسابك أولاً."
+                });
+            }
+
+            if (!string.Equals(customer.Gender, "Female", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه."
+                });
+            }
+        }
 
         var teamACount = match.Players.Count(p => !p.IsWithdrawn && p.AssignedTeam == "TeamA");
         var teamBCount = match.Players.Count(p => !p.IsWithdrawn && p.AssignedTeam == "TeamB");
@@ -498,6 +519,7 @@ public sealed class OpenMatchesController(
                 t.PerPlayerPrice,
                 t.DaysAhead,
                 t.IsRecorded,
+                t.IsLadiesOnly,
                 t.DaysOfWeekCsv,
                 t.UpdatedAtUtc
             })
@@ -513,7 +535,8 @@ public sealed class OpenMatchesController(
         decimal PerPlayerPrice,
         int DaysAhead = 7,
         string? DaysOfWeekCsv = null,
-        bool IsRecorded = false);
+        bool IsRecorded = false,
+        bool IsLadiesOnly = false);
 
     [HttpPut("templates/{courtId:guid}")]
     [Authorize(Roles = nameof(UserRole.SuperAdmin))]
@@ -539,6 +562,7 @@ public sealed class OpenMatchesController(
                 PerPlayerPrice = req.PerPlayerPrice,
                 DaysAhead = req.DaysAhead,
                 IsRecorded = req.IsRecorded,
+                IsLadiesOnly = req.IsLadiesOnly,
                 DaysOfWeekCsv = req.DaysOfWeekCsv,
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             };
@@ -553,6 +577,7 @@ public sealed class OpenMatchesController(
             tpl.PerPlayerPrice = req.PerPlayerPrice;
             tpl.DaysAhead = req.DaysAhead;
             tpl.IsRecorded = req.IsRecorded;
+            tpl.IsLadiesOnly = req.IsLadiesOnly;
             tpl.DaysOfWeekCsv = req.DaysOfWeekCsv;
             tpl.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }

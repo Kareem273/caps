@@ -22,6 +22,7 @@ class CustomerAuthPage extends StatefulWidget {
 
 class _CustomerAuthPageState extends State<CustomerAuthPage> {
   late bool _isSignUp;
+  String _selectedGender = 'Male';
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   bool _submitPressed = false;
@@ -89,6 +90,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
               phone: _phoneCtrl.text.trim(),
               email: email,
               password: password,
+              gender: _selectedGender,
               customerSessionId: guestSession,
             )
           : await ApiService.loginCustomer(
@@ -103,6 +105,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
         email: result['email']?.toString() ?? email,
         phone: result['phone']?.toString() ?? _phoneCtrl.text.trim(),
         token: result['token']?.toString() ?? '',
+        gender: result['gender']?.toString() ?? (_isSignUp ? _selectedGender : null),
       );
       await CustomerSession.saveAuth(profile);
 
@@ -170,6 +173,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
         email: result['email']?.toString() ?? account.email,
         phone: result['phone']?.toString() ?? '',
         token: result['token']?.toString() ?? '',
+        gender: result['gender']?.toString(),
       );
       await CustomerSession.saveAuth(profile);
       if (!mounted) return;
@@ -445,6 +449,68 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
                         hint: '+20 10 1234 5678',
                         icon: Icons.phone_outlined,
                         keyboardType: TextInputType.phone,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _selectedGender = 'Male'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: _selectedGender == 'Male'
+                                      ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: _selectedGender == 'Male'
+                                        ? AppTheme.turfGreen
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  isAr ? 'ذكر (Male)' : 'Male',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: _selectedGender == 'Male' ? AppTheme.turfGreenLight : Colors.white70,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _selectedGender = 'Female'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: _selectedGender == 'Female'
+                                      ? Colors.pinkAccent.withValues(alpha: 0.20)
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: _selectedGender == 'Female'
+                                        ? Colors.pinkAccent
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  isAr ? 'أنثى (Female)' : 'Female',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: _selectedGender == 'Female' ? Colors.pinkAccent.shade100 : Colors.white70,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                     ],

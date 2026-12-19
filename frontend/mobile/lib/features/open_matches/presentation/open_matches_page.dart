@@ -579,6 +579,20 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
     }
 
     final profile = CustomerSession.authNotifier.value;
+    if (match['isLadiesOnly'] == true &&
+        (profile?.gender ?? '').toLowerCase() != 'female') {
+      final msg = (profile == null || (profile.gender ?? '').isEmpty)
+          ? (isAr
+              ? 'هذا الحجز مخصص للبنات فقط (Ladies Only). سجّل دخولك وحدد النوع (أنثى) في حسابك أولاً.'
+              : 'This match is Ladies Only. Sign in and set your gender to Female in your profile first.')
+          : (isAr
+              ? 'عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه.'
+              : 'Sorry, this Open Play match is Ladies Only.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+      return;
+    }
     final titleCtrl = TextEditingController();
     final nameCtrl = TextEditingController(text: profile?.name ?? '');
     final phoneCtrl = TextEditingController(text: profile?.phone ?? '');
@@ -918,6 +932,20 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
   void _openJoinDialog(Map<String, dynamic> match) {
     final isAr = AppLanguageManager.isArabic;
     final profile = CustomerSession.authNotifier.value;
+    if (match['isLadiesOnly'] == true &&
+        (profile?.gender ?? '').toLowerCase() != 'female') {
+      final msg = (profile == null || (profile.gender ?? '').isEmpty)
+          ? (isAr
+              ? 'هذا الحجز مخصص للبنات فقط (Ladies Only). سجّل دخولك وحدد النوع (أنثى) في حسابك أولاً.'
+              : 'This match is Ladies Only. Sign in and set your gender to Female in your profile first.')
+          : (isAr
+              ? 'عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه.'
+              : 'Sorry, this Open Play match is Ladies Only.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+      return;
+    }
     final nameCtrl = TextEditingController(text: profile?.name ?? '');
     final phoneCtrl = TextEditingController(text: profile?.phone ?? '');
     final perPlayer = (match['perPlayerPrice'] as num?)?.round() ?? 0;
@@ -1258,6 +1286,37 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
+                                    if (m['isLadiesOnly'] == true) ...[
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: Container(
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.pinkAccent.withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: Colors.pinkAccent.withValues(alpha: 0.55),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.female_rounded, size: 14, color: Colors.pinkAccent.shade100),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                isAr ? 'للبنات فقط • Ladies Only' : 'Ladies Only',
+                                                style: TextStyle(
+                                                  color: Colors.pinkAccent.shade100,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                     Row(
                                       children: [
                                         Container(

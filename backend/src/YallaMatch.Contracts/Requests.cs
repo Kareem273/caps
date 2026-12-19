@@ -10,7 +10,8 @@ public sealed record CustomerRegisterRequest(
     string Name,
     string Phone,
     string Email,
-    string Password);
+    string Password,
+    string? Gender = null);
 
 public sealed record RegisterOwnerRequest(
     string Email,

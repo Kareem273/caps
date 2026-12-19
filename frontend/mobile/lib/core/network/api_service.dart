@@ -183,6 +183,7 @@ class ApiService {
     required String phone,
     required String email,
     required String password,
+    String? gender,
     String? customerSessionId,
   }) async {
     final res = await http
@@ -197,6 +198,7 @@ class ApiService {
             'phone': phone.trim(),
             'email': email.trim(),
             'password': password,
+            if (gender != null && gender.isNotEmpty) 'gender': gender,
           }),
         )
         .timeout(_defaultTimeout);
@@ -1346,6 +1348,7 @@ class ApiService {
     required String customerSessionId,
     required String name,
     required String phone,
+    String? gender,
   }) async {
     final res = await http
         .put(
@@ -1357,6 +1360,7 @@ class ApiService {
           body: jsonEncode({
             'name': name.trim(),
             'phone': phone.trim(),
+            if (gender != null && gender.isNotEmpty) 'gender': gender,
           }),
         )
         .timeout(_defaultTimeout);

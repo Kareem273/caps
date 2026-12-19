@@ -200,4 +200,5 @@ public sealed record OpenMatchDto(
     IReadOnlyList<OpenMatchPlayerDto> Players,
     string? RefereeName = null,
     string? RefereeArea = null,
-    bool IsRecorded = false);
+    bool IsRecorded = false,
+    bool IsLadiesOnly = false);

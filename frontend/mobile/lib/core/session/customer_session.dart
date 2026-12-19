@@ -10,6 +10,7 @@ class CustomerAuthProfile {
   final String email;
   final String phone;
   final String token;
+  final String? gender;
 
   const CustomerAuthProfile({
     required this.id,
@@ -17,6 +18,7 @@ class CustomerAuthProfile {
     required this.email,
     required this.phone,
     required this.token,
+    this.gender,
   });
 
   Map<String, dynamic> toJson() => {
@@ -25,6 +27,7 @@ class CustomerAuthProfile {
         'email': email,
         'phone': phone,
         'token': token,
+        if (gender != null) 'gender': gender,
       };
 
   static CustomerAuthProfile? fromJson(Map<String, dynamic>? map) {
@@ -38,6 +41,7 @@ class CustomerAuthProfile {
       email: email,
       phone: map['phone']?.toString() ?? '',
       token: token,
+      gender: map['gender']?.toString(),
     );
   }
 }

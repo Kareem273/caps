@@ -24,6 +24,7 @@ public sealed class OpenMatch
     public string? CancellationReason { get; set; }
     public Guid? TemplateId { get; set; }
     public bool IsRecorded { get; set; }
+    public bool IsLadiesOnly { get; set; }
     public long Version { get; set; } = 1;
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public ICollection<OpenMatchPlayer> Players { get; set; } = new List<OpenMatchPlayer>();

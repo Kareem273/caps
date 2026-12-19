@@ -147,6 +147,7 @@ public sealed class CompanyAndStaffController(
                 m.PerPlayerPrice,
                 status = m.Status.ToString(),
                 isRecorded = m.IsRecorded,
+                isLadiesOnly = m.IsLadiesOnly,
                 players = m.Players
                     .Where(p => !p.IsWithdrawn)
                     .OrderBy(p => p.JoinedAtUtc)
@@ -197,6 +198,8 @@ public sealed class CompanyAndStaffController(
                 joinedCount = m.players.Count,
                 m.PerPlayerPrice,
                 m.status,
+                m.isRecorded,
+                m.isLadiesOnly,
                 referee = r?.RefereeUserId is null ? null : new
                 {
                     userId = r.RefereeUserId,
@@ -209,6 +212,22 @@ public sealed class CompanyAndStaffController(
         });
 
         return Ok(result);
+    }
+
+    public sealed record SetLadiesOnlyRequest(bool IsLadiesOnly);
+
+    [HttpPut("open-matches/{id:guid}/ladies-only")]
+    [Authorize(Roles = $"{nameof(UserRole.SuperAdmin)},{nameof(UserRole.Staff)}")]
+    public async Task<IActionResult> SetOpenMatchLadiesOnly(Guid id, [FromBody] SetLadiesOnlyRequest req, CancellationToken ct)
+    {
+        var match = await db.OpenMatches.FirstOrDefaultAsync(m => m.Id == id, ct);
+        if (match is null) return NotFound(new { message = "Open match not found." });
+
+        match.IsLadiesOnly = req.IsLadiesOnly;
+        match.Version++;
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new { match.Id, isLadiesOnly = match.IsLadiesOnly });
     }
 
     [HttpPost("staff/videos/upload")]

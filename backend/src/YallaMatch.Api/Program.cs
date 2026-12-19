@@ -171,6 +171,14 @@ using (var scope = app.Services.CreateScope())
         {
             await db.Database.MigrateAsync();
         }
+        await db.Database.ExecuteSqlRawAsync(@"
+            IF COL_LENGTH('dbo.Customers', 'Gender') IS NULL
+                ALTER TABLE [dbo].[Customers] ADD [Gender] NVARCHAR(16) NULL;
+            IF COL_LENGTH('dbo.OpenMatches', 'IsLadiesOnly') IS NULL
+                ALTER TABLE [dbo].[OpenMatches] ADD [IsLadiesOnly] BIT NOT NULL CONSTRAINT [DF_OpenMatches_IsLadiesOnly] DEFAULT (0);
+            IF COL_LENGTH('dbo.OpenMatchTemplates', 'IsLadiesOnly') IS NULL
+                ALTER TABLE [dbo].[OpenMatchTemplates] ADD [IsLadiesOnly] BIT NOT NULL CONSTRAINT [DF_OpenMatchTemplates_IsLadiesOnly] DEFAULT (0);
+        ");
     }
     await DbSeeder.SeedAsync(db, app.Environment.IsDevelopment());
 }

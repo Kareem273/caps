@@ -96,6 +96,7 @@ public sealed class OpenMatchTemplate
     public decimal PerPlayerPrice { get; set; } = 60m;
     public int DaysAhead { get; set; } = 7;
     public bool IsRecorded { get; set; }
+    public bool IsLadiesOnly { get; set; }
     public string? DaysOfWeekCsv { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

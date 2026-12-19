@@ -201,6 +201,7 @@ public sealed class AuthController(
             Name = request.Name.Trim(),
             Phone = request.Phone.Trim(),
             Email = email,
+            Gender = NormalizeGender(request.Gender),
             IsEmailVerified = false,
             EmailVerificationCode = verificationCode,
             EmailVerificationExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(15),
@@ -241,6 +242,7 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email,
             phone = customer.Phone,
+            gender = customer.Gender,
             isEmailVerified = customer.IsEmailVerified,
             requiresEmailVerification = true,
             verificationCodePreview = sentViaSmtp ? null : verificationCode,
@@ -306,6 +308,7 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email ?? email,
             phone = customer.Phone,
+            gender = customer.Gender,
             role = UserRole.Customer.ToString(),
             token
         });
@@ -327,12 +330,13 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email ?? venueAuth.GetCallerEmail(),
             phone = customer.Phone,
+            gender = customer.Gender,
             hasAvatar = !string.IsNullOrWhiteSpace(customer.AvatarPath),
             role = UserRole.Customer.ToString()
         });
     }
 
-    public sealed record UpdateCustomerProfileRequest(string? Name, string? Phone);
+    public sealed record UpdateCustomerProfileRequest(string? Name, string? Phone, string? Gender = null);
 
     [HttpPut("customer/profile")]
     [Authorize(Roles = "Customer")]
@@ -348,6 +352,9 @@ public sealed class AuthController(
             customer.Name = request.Name.Trim();
         if (!string.IsNullOrWhiteSpace(request.Phone))
             customer.Phone = request.Phone.Trim();
+        var normalizedGender = NormalizeGender(request.Gender);
+        if (normalizedGender is not null)
+            customer.Gender = normalizedGender;
 
         await db.SaveChangesAsync(ct);
 
@@ -357,6 +364,7 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email ?? venueAuth.GetCallerEmail(),
             phone = customer.Phone,
+            gender = customer.Gender,
             hasAvatar = !string.IsNullOrWhiteSpace(customer.AvatarPath),
             role = UserRole.Customer.ToString()
         });
@@ -554,10 +562,20 @@ public sealed class AuthController(
             name = customer.Name,
             email = customer.Email ?? email,
             phone = customer.Phone,
+            gender = customer.Gender,
             isEmailVerified = true,
             role = UserRole.Customer.ToString(),
             token
         });
+    }
+
+    private static string? NormalizeGender(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var val = raw.Trim().ToLowerInvariant();
+        if (val is "female" or "f" or "woman" or "girl" or "أنثى" or "بنات") return "Female";
+        if (val is "male" or "m" or "man" or "boy" or "ذكر" or "ولاد") return "Male";
+        return null;
     }
 
     private async Task<bool> TrySendVerificationEmailAsync(string toEmail, string name, string code)

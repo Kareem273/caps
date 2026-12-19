@@ -210,6 +210,8 @@ public static class DtoMappings
             match.CancellationReason,
             match.CreatedAtUtc,
             myPlayer?.ToDto(),
-            activePlayers);
+            activePlayers,
+            IsRecorded: match.IsRecorded,
+            IsLadiesOnly: match.IsLadiesOnly);
     }
 }

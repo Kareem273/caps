@@ -14,6 +14,7 @@ public sealed class Customer
     public string? EmailVerificationCode { get; set; }
     public DateTimeOffset? EmailVerificationExpiresAtUtc { get; set; }
     public string? GoogleSubjectId { get; set; }
+    public string? Gender { get; set; }
     public string SessionId { get; set; } = "";
     public List<Reservation> Reservations { get; set; } = [];
 }

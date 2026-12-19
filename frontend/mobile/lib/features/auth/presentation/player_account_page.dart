@@ -230,6 +230,7 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
     final nameCtrl = TextEditingController(text: auth.name);
     final phoneCtrl = TextEditingController(text: auth.phone);
     bool saving = false;
+    String selectedGender = auth.gender ?? 'Male';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -291,6 +292,68 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setSheetState(() => selectedGender = 'Male'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selectedGender == 'Male'
+                                    ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                    : Colors.white.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selectedGender == 'Male'
+                                      ? AppTheme.turfGreen
+                                      : Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Text(
+                                isAr ? 'ذكر (Male)' : 'Male',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selectedGender == 'Male' ? AppTheme.turfGreenLight : Colors.white70,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setSheetState(() => selectedGender = 'Female'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selectedGender == 'Female'
+                                    ? Colors.pinkAccent.withValues(alpha: 0.20)
+                                    : Colors.white.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selectedGender == 'Female'
+                                      ? Colors.pinkAccent
+                                      : Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Text(
+                                isAr ? 'أنثى (Female)' : 'Female',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selectedGender == 'Female' ? Colors.pinkAccent.shade100 : Colors.white70,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 18),
                     Row(
                       children: [
@@ -318,6 +381,7 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                                   customerSessionId: session,
                                   name: nameCtrl.text,
                                   phone: phoneCtrl.text,
+                                  gender: selectedGender,
                                 );
                                 await CustomerSession.saveAuth(
                                   CustomerAuthProfile(
@@ -326,6 +390,7 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                                     email: updated['email']?.toString() ?? auth.email,
                                     phone: updated['phone']?.toString() ?? phoneCtrl.text.trim(),
                                     token: auth.token,
+                                    gender: updated['gender']?.toString() ?? selectedGender,
                                   ),
                                 );
                                 if (!sheetCtx.mounted) return;
