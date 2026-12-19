@@ -9,7 +9,6 @@ import {
   Activity,
   Bell,
   Users,
-  Trophy,
   LogOut,
 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -26,7 +25,6 @@ export type NavItem = {
 export const defaultNavItems: NavItem[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
   { icon: CalendarDays, label: 'Reservations', path: '/reservations' },
-  { icon: Trophy, label: 'Tournaments', path: '/tournaments' },
   { icon: MapPin, label: 'Courts', path: '/courts' },
   { icon: QrCode, label: 'Check-in', path: '/check-in' },
   { icon: Activity, label: 'Activity', path: '/activity' },

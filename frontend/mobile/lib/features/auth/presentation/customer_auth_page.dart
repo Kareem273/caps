@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
@@ -21,6 +22,7 @@ class CustomerAuthPage extends StatefulWidget {
 
 class _CustomerAuthPageState extends State<CustomerAuthPage> {
   late bool _isSignUp;
+  String _selectedGender = 'Male';
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   bool _submitPressed = false;
@@ -88,6 +90,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
               phone: _phoneCtrl.text.trim(),
               email: email,
               password: password,
+              gender: _selectedGender,
               customerSessionId: guestSession,
             )
           : await ApiService.loginCustomer(
@@ -102,9 +105,19 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
         email: result['email']?.toString() ?? email,
         phone: result['phone']?.toString() ?? _phoneCtrl.text.trim(),
         token: result['token']?.toString() ?? '',
+        gender: result['gender']?.toString() ?? (_isSignUp ? _selectedGender : null),
       );
       await CustomerSession.saveAuth(profile);
 
+      if (!mounted) return;
+      if (_isSignUp && result['requiresEmailVerification'] == true) {
+        final preview = result['verificationCodePreview']?.toString();
+        await _showEmailVerificationModal(
+          profile.email,
+          preview,
+          AppLanguageManager.isArabic,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => HomePage(userId: guestSession)),
@@ -117,6 +130,202 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isSubmitting) return;
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+    try {
+      final googleSignIn = GoogleSignIn(
+        scopes: ['email', 'profile'],
+        serverClientId:
+            '643278067265-4cr6bi9vcavgg81g1vl9fesm3o06ffkc.apps.googleusercontent.com',
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+      final accessToken = auth.accessToken;
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
+        throw Exception(
+          AppLanguageManager.isArabic
+              ? 'تعذر الحصول على رمز Google Sign-In. تأكد من إعداد Google OAuth.'
+              : 'Could not retrieve Google Sign-In token. Configure your Google OAuth.',
+        );
+      }
+
+      final guestSession = await CustomerSession.getOrCreate();
+      final result = await ApiService.loginWithGoogle(
+        customerSessionId: guestSession,
+        idToken: idToken,
+        accessToken: accessToken,
+      );
+      final profile = CustomerAuthProfile(
+        id: result['id']?.toString() ?? '',
+        name: result['name']?.toString() ?? account.displayName ?? '',
+        email: result['email']?.toString() ?? account.email,
+        phone: result['phone']?.toString() ?? '',
+        token: result['token']?.toString() ?? '',
+        gender: result['gender']?.toString(),
+      );
+      await CustomerSession.saveAuth(profile);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomePage(userId: guestSession)),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _showEmailVerificationModal(String email, String? previewCode, bool isAr) async {
+    final codeCtrl = TextEditingController(text: previewCode ?? '');
+    String? modalErr;
+    bool verifying = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.bg,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      isAr ? 'تأكيد البريد الإلكتروني' : 'Verify Your Email',
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      isAr
+                          ? 'أدخل كود التحقق المكون من 6 أرقام المرسل إلى $email'
+                          : 'Enter the 6-digit verification code sent to $email',
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    if (previewCode != null && previewCode.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        isAr ? 'كود التجربة (SMTP غير مفعّل): $previewCode' : 'Dev preview code: $previewCode',
+                        style: const TextStyle(color: AppTheme.turfGreenLight, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: codeCtrl,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      style: const TextStyle(color: Colors.white, letterSpacing: 4, fontSize: 18, fontWeight: FontWeight.w700),
+                      decoration: InputDecoration(
+                        hintText: '123456',
+                        hintStyle: const TextStyle(color: Colors.white30),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.06),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                    if (modalErr != null) ...[
+                      const SizedBox(height: 6),
+                      Text(modalErr!, style: const TextStyle(color: Colors.redAccent, fontSize: 12.5)),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () async {
+                            try {
+                              final r = await ApiService.resendCustomerVerification(email: email);
+                              final newCode = r['verificationCodePreview']?.toString();
+                              if (newCode != null && newCode.isNotEmpty) {
+                                codeCtrl.text = newCode;
+                              }
+                            } catch (_) {}
+                          },
+                          child: Text(
+                            isAr ? 'إعادة إرسال' : 'Resend',
+                            style: const TextStyle(color: AppTheme.turfGreenLight, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          child: Text(
+                            isAr ? 'تخطي مؤقتاً' : 'Verify Later',
+                            style: const TextStyle(color: Colors.white60),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.turfGreen,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: verifying
+                              ? null
+                              : () async {
+                                  setSheetState(() {
+                                    verifying = true;
+                                    modalErr = null;
+                                  });
+                                  try {
+                                    await ApiService.verifyCustomerEmail(email: email, code: codeCtrl.text);
+                                    if (!sheetCtx.mounted) return;
+                                    Navigator.of(sheetCtx).pop();
+                                  } catch (e) {
+                                    setSheetState(() {
+                                      verifying = false;
+                                      modalErr = e.toString().replaceFirst('Exception: ', '');
+                                    });
+                                  }
+                                },
+                          child: Text(verifying ? '...' : (isAr ? 'تأكيد' : 'Verify')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    codeCtrl.dispose();
   }
 
   Future<void> _continueAsGuest() async {
@@ -242,6 +451,68 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
                         keyboardType: TextInputType.phone,
                       ),
                       const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _selectedGender = 'Male'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: _selectedGender == 'Male'
+                                      ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: _selectedGender == 'Male'
+                                        ? AppTheme.turfGreen
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  isAr ? 'ذكر (Male)' : 'Male',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: _selectedGender == 'Male' ? AppTheme.turfGreenLight : Colors.white70,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _selectedGender = 'Female'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: _selectedGender == 'Female'
+                                      ? Colors.pinkAccent.withValues(alpha: 0.20)
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: _selectedGender == 'Female'
+                                        ? Colors.pinkAccent
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  isAr ? 'أنثى (Female)' : 'Female',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: _selectedGender == 'Female' ? Colors.pinkAccent.shade100 : Colors.white70,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                     ],
                     LiquidGlassTextField(
                       controller: _emailCtrl,
@@ -296,6 +567,29 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
                               : Icons.login_rounded,
                           isLoading: _isSubmitting,
                           height: r.scaled(52, min: 46, max: 58),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: r.scaled(10, min: 8, max: 12)),
+                    GestureDetector(
+                      onTap: _isSubmitting ? null : _signInWithGoogle,
+                      child: LiquidGlassBarSurface(
+                        borderRadius: 24,
+                        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.g_mobiledata_rounded, color: Colors.white, size: 24),
+                            const SizedBox(width: 8),
+                            Text(
+                              isAr ? 'المتابعة بحساب جوجل' : 'Continue with Google',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: r.scaled(13.5, min: 12.5, max: 15),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

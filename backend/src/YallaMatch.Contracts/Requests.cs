@@ -10,7 +10,8 @@ public sealed record CustomerRegisterRequest(
     string Name,
     string Phone,
     string Email,
-    string Password);
+    string Password,
+    string? Gender = null);
 
 public sealed record RegisterOwnerRequest(
     string Email,
@@ -35,7 +36,8 @@ public sealed record CreateReservationRequest(
     int FromHour,
     int ToHour,
     string? CustomerName,
-    string? CustomerPhone);
+    string? CustomerPhone,
+    bool IsRecorded = false);
 
 public sealed record CreateOfflineReservationRequest(
     Guid CourtId,
@@ -43,7 +45,8 @@ public sealed record CreateOfflineReservationRequest(
     int FromHour,
     int ToHour,
     string? CustomerName,
-    string? CustomerPhone);
+    string? CustomerPhone,
+    bool IsRecorded = false);
 
 public sealed record ManageCourtSlotRequest(
     string Date,

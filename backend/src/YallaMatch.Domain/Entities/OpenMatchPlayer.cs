@@ -18,6 +18,7 @@ public sealed class OpenMatchPlayer
     public string? RejectionReason { get; set; }
     public string? QrToken { get; set; }
     public string? TrackingCode { get; set; }
+    public string AssignedTeam { get; set; } = "TeamA";
     public bool IsWithdrawn { get; set; }
     public DateTimeOffset? NotifiedForPaymentAtUtc { get; set; }
     public DateTimeOffset JoinedAtUtc { get; set; } = DateTimeOffset.UtcNow;

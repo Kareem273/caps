@@ -7,6 +7,7 @@ import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/core/utils/phone_validation.dart';
 import 'package:yalla_match/features/bookings/presentation/payment_transfer_page.dart';
+import 'package:yalla_match/features/profile/presentation/player_profile_page.dart';
 import 'package:yalla_match/shared/models/court_sport.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
@@ -19,7 +20,6 @@ class OpenMatchesPage extends StatefulWidget {
 }
 
 class _OpenMatchesPageState extends State<OpenMatchesPage> {
-  String _selectedSportApi = 'All';
   bool _isLoading = true;
   String? _errorMessage;
   String _sessionId = '';
@@ -71,9 +71,8 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
   }
 
   List<Map<String, dynamic>> get _visibleMatches {
-    if (_selectedSportApi == 'All') return _matches;
     return _matches
-        .where((m) => CourtSport.fromApiValue(m['sportType']?.toString()).apiValue == _selectedSportApi)
+        .where((m) => CourtSport.fromApiValue(m['sportType']?.toString()) == CourtSport.football)
         .toList();
   }
 
@@ -111,6 +110,295 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
         .then((_) {
       if (mounted) _loadMatches(forceRefresh: true);
     });
+  }
+
+  Future<void> _showPlayerQuickStatsSheet(Map<String, dynamic> p, bool isAr) async {
+    final pName = p['playerName']?.toString() ?? (isAr ? 'لاعب' : 'Player');
+    final team = p['assignedTeam']?.toString() ?? 'TeamA';
+    final payStatus = p['paymentStatus']?.toString() ?? 'NotUploaded';
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          decoration: BoxDecoration(
+            color: AppTheme.bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: AppTheme.turfGreen.withValues(alpha: 0.18),
+                    child: Text(
+                      pName.isNotEmpty ? pName[0].toUpperCase() : 'P',
+                      style: const TextStyle(color: AppTheme.turfGreenLight, fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(pName, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text('$team • $payStatus', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                      ],
+                    ),
+                  ),
+                  const StatusPillBadge(label: '0% Win', tone: StatusPillTone.neutral),
+                ],
+              ),
+              const SizedBox(height: 16),
+              LiquidGlassBarSurface(
+                borderRadius: 18,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _QuickStatCol(label: isAr ? 'أهداف' : 'Goals', value: '0'),
+                    _QuickStatCol(label: isAr ? 'أسيست' : 'Assists', value: '0'),
+                    _QuickStatCol(label: isAr ? 'فوز' : 'Wins', value: '0'),
+                    _QuickStatCol(label: isAr ? 'خسارة' : 'Losses', value: '0'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                isAr
+                    ? 'لا توجد مباريات مسجلة لهذا اللاعب حتى الآن.'
+                    : 'No recorded matches for this player yet.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showMatchDetailsSheet(Map<String, dynamic> m) async {
+    final isAr = AppLanguageManager.isArabic;
+    final players = (m['players'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final refName = m['refereeName']?.toString();
+    final refArea = m['refereeArea']?.toString();
+    final max = ((m['maxPlayers'] as num?)?.toInt() ?? 10).clamp(1, 24);
+    final fromHour = (m['fromHour'] as num?)?.toInt() ?? 0;
+    final toHour = (m['toHour'] as num?)?.toInt() ?? fromHour;
+    final perPlayer = m['perPlayerPrice'] ?? 0;
+    final total = m['courtBookingPrice'] ?? 0;
+    final isRecorded = m['isRecorded'] == true;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          expand: false,
+          builder: (_, scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                color: AppTheme.bg,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+              ),
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    m['title']?.toString() ?? (isAr ? 'تفاصيل الماتش' : 'Match Details'),
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${m['courtName']} (${m['courtPlace'] ?? ''}) · ${m['date']} · $fromHour:00–${toHour + 1}:00',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  LiquidGlassBarSurface(
+                    borderRadius: 18,
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(isAr ? 'الحالة' : 'Status', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                            Text(m['status']?.toString() ?? 'Open', style: const TextStyle(color: AppTheme.turfGreenLight, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(isAr ? 'السعر للفرد' : 'Price per player', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                            Text('EGP $perPlayer (${isAr ? 'الإجمالي' : 'Total'} $total)', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(isAr ? 'التصوير' : 'Recording', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                            Text(
+                              isRecorded
+                                  ? (isAr ? 'مُسجلة بالفيديو' : 'Recorded')
+                                  : (isAr ? 'بدون تسجيل' : 'Not Recorded'),
+                              style: TextStyle(
+                                color: isRecorded ? AppTheme.turfGreenLight : Colors.white70,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(isAr ? 'الحكم المعين' : 'Assigned Referee', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                            Text(
+                              refName != null && refName.isNotEmpty
+                                  ? '$refName${refArea != null && refArea.isNotEmpty ? ' ($refArea)' : ''}'
+                                  : (isAr ? 'تعيين تلقائي قريباً' : 'Auto-assign pending'),
+                              style: TextStyle(
+                                color: refName != null && refName.isNotEmpty ? AppTheme.turfGreenLight : Colors.amberAccent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    isAr ? 'اللاعبون المشاركون (${players.length} / $max)' : 'Joined Players (${players.length} / $max)',
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  if (players.isEmpty)
+                    LiquidGlassBarSurface(
+                      borderRadius: 16,
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        isAr ? 'لا يوجد لاعبون مسجلون حتى الآن.' : 'No players have joined yet.',
+                        style: const TextStyle(color: Colors.white60, fontSize: 13),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else
+                    ...players.map((p) {
+                      final pName = p['playerName']?.toString() ?? 'Player';
+                      final myPlayerId = (m['myPlayer'] is Map) ? (m['myPlayer']['id']?.toString()) : null;
+                      final isMe = myPlayerId != null && myPlayerId.isNotEmpty && myPlayerId == p['id']?.toString();
+                      final myAccountId = CustomerSession.authNotifier.value?.id;
+                      final rawCustomerId = p['customerId']?.toString();
+                      final customerId = (rawCustomerId != null && rawCustomerId.isNotEmpty)
+                          ? rawCustomerId
+                          : (isMe && myAccountId != null && myAccountId.isNotEmpty ? myAccountId : null);
+                      final hasProfile = customerId != null && customerId.isNotEmpty;
+                      final team = p['assignedTeam']?.toString() ?? 'TeamA';
+                      final payStatus = p['paymentStatus']?.toString() ?? 'NotUploaded';
+                      final isPaid = payStatus == 'Approved';
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: GestureDetector(
+                          onTap: () {
+                            if (hasProfile) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => PlayerProfilePage(customerId: customerId),
+                                ),
+                              );
+                            } else {
+                              _showPlayerQuickStatsSheet(p, isAr);
+                            }
+                          },
+                          child: LiquidGlassBarSurface(
+                            borderRadius: 16,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor: AppTheme.turfGreen.withValues(alpha: 0.18),
+                                  child: Text(
+                                    pName.isNotEmpty ? pName[0].toUpperCase() : 'P',
+                                    style: const TextStyle(color: AppTheme.turfGreenLight, fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(pName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                      Text(
+                                        '$team · ${isAr ? 'اضغط لعرض الإحصائيات' : 'Tap to view stats'}',
+                                        style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                StatusPillBadge(
+                                  label: payStatus,
+                                  tone: isPaid
+                                      ? StatusPillTone.emerald
+                                      : payStatus == 'Refunded'
+                                          ? StatusPillTone.red
+                                          : StatusPillTone.amber,
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 18),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<Map<String, dynamic>?> _showCourtPickerSheet(
@@ -630,6 +918,20 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
   void _openJoinDialog(Map<String, dynamic> match) {
     final isAr = AppLanguageManager.isArabic;
     final profile = CustomerSession.authNotifier.value;
+    if (match['isLadiesOnly'] == true &&
+        (profile?.gender ?? '').toLowerCase() != 'female') {
+      final msg = (profile == null || (profile.gender ?? '').isEmpty)
+          ? (isAr
+              ? 'هذا الحجز مخصص للبنات فقط (Ladies Only). سجّل دخولك وحدد النوع (أنثى) في حسابك أولاً.'
+              : 'This match is Ladies Only. Sign in and set your gender to Female in your profile first.')
+          : (isAr
+              ? 'عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه.'
+              : 'Sorry, this Open Play match is Ladies Only.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+      return;
+    }
     final nameCtrl = TextEditingController(text: profile?.name ?? '');
     final phoneCtrl = TextEditingController(text: profile?.phone ?? '');
     final perPlayer = (match['perPlayerPrice'] as num?)?.round() ?? 0;
@@ -866,45 +1168,11 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
                                     const SizedBox(height: 2),
                                     Text(
                                       isAr
-                                          ? 'انضم أو افتح حجز · الدفع لما العدد يكتمل'
-                                          : 'Join or host · pay per player once full',
+                                          ? 'انضم لماتش مفتوح · الدفع لكل لاعب'
+                                          : 'Join a daily open match · pay per player',
                                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                                     ),
                                   ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              StatusPillBadge(
-                                label: isAr ? 'افتح حجز' : 'Host',
-                                leadingIcon: Icons.add_rounded,
-                                tone: StatusPillTone.emerald,
-                                onTap: _openCreateMatchDialog,
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        SizedBox(height: r.scaled(13, min: 10, max: 16)),
-
-                        // Sport filters
-                        SizedBox(
-                          height: 38,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              _SheetChip(
-                                label: isAr ? 'الكل' : 'All',
-                                selected: _selectedSportApi == 'All',
-                                onTap: () => setState(() => _selectedSportApi = 'All'),
-                              ),
-                              ...CourtSport.values.map(
-                                (s) => Padding(
-                                  padding: const EdgeInsetsDirectional.only(start: 6),
-                                  child: _SheetChip(
-                                    label: isAr ? s.arabicLabel : s.label,
-                                    selected: _selectedSportApi == s.apiValue,
-                                    onTap: () => setState(() => _selectedSportApi = s.apiValue),
-                                  ),
                                 ),
                               ),
                             ],
@@ -995,13 +1263,46 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
 
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: LiquidGlassBarSurface(
+                              child: GestureDetector(
+                                onTap: () => _showMatchDetailsSheet(m),
+                                child: LiquidGlassBarSurface(
                                 borderRadius: 24,
                                 elevated: myPlayer != null,
                                 padding: EdgeInsets.all(r.scaled(16, min: 13, max: 19)),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
+                                    if (m['isLadiesOnly'] == true) ...[
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: Container(
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.pinkAccent.withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: Colors.pinkAccent.withValues(alpha: 0.55),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.female_rounded, size: 14, color: Colors.pinkAccent.shade100),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                isAr ? 'للبنات فقط • Ladies Only' : 'Ladies Only',
+                                                style: TextStyle(
+                                                  color: Colors.pinkAccent.shade100,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                     Row(
                                       children: [
                                         Container(
@@ -1033,6 +1334,33 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
                                               Text(
                                                 '${m['courtName']} · ${m['date']} ${m['fromHour']}:00-${(m['toHour'] as num? ?? 0).toInt() + 1}:00',
                                                 style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Row(
+                                                children: [
+                                                  Icon(
+                                                    m['isRecorded'] == true
+                                                        ? Icons.videocam_outlined
+                                                        : Icons.videocam_off_outlined,
+                                                    size: 13.5,
+                                                    color: m['isRecorded'] == true
+                                                        ? AppTheme.turfGreenLight
+                                                        : Colors.white54,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    m['isRecorded'] == true
+                                                        ? (isAr ? 'مُسجلة بالفيديو' : 'Recorded')
+                                                        : (isAr ? 'بدون تسجيل' : 'Not Recorded'),
+                                                    style: TextStyle(
+                                                      color: m['isRecorded'] == true
+                                                          ? AppTheme.turfGreenLight
+                                                          : Colors.white54,
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),
@@ -1120,6 +1448,7 @@ class _OpenMatchesPageState extends State<OpenMatchesPage> {
                                     ),
                                   ],
                                 ),
+                              ),
                               ),
                             );
                           }),
@@ -1289,6 +1618,27 @@ class _OpenGlassButtonState extends State<_OpenGlassButton> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _QuickStatCol extends StatelessWidget {
+  final String label;
+  final String value;
+  const _QuickStatCol({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(color: AppTheme.turfGreenLight, fontSize: 19, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 2),
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+      ],
     );
   }
 }

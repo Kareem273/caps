@@ -25,10 +25,11 @@ public sealed class OutboxRealtimeDispatcher(
         var cycle = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
+            var processed = 0;
             try
             {
-                await DispatchPendingBatchAsync(stoppingToken);
-                if (cycle % 20 == 0)
+                processed = await DispatchPendingBatchAsync(stoppingToken);
+                if (cycle % 12 == 0)
                 {
                     await using var scope = scopeFactory.CreateAsyncScope();
                     var lockService = scope.ServiceProvider.GetRequiredService<ICourtSlotLockService>();
@@ -45,7 +46,8 @@ public sealed class OutboxRealtimeDispatcher(
             }
 
             cycle++;
-            await Task.Delay(TimeSpan.FromMilliseconds(500), stoppingToken);
+            // Only poll fast when actively draining a batch; otherwise sleep 5s to keep SQL Server light.
+            await Task.Delay(processed > 0 ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(5), stoppingToken);
         }
     }
 

@@ -34,6 +34,7 @@ public sealed class FriendlyTournament
     public DateTimeOffset RegistrationDeadlineUtc { get; set; }
     public DateTimeOffset PaymentDeadlineUtc { get; set; }
     public string? CancellationReason { get; set; }
+    public bool IsYallaMatchHosted { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public ICollection<TournamentTeam> Teams { get; set; } = new List<TournamentTeam>();
     public ICollection<TournamentMatch> Matches { get; set; } = new List<TournamentMatch>();

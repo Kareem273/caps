@@ -32,6 +32,11 @@ class _BookingPageState extends State<BookingPage> {
   int selectedDay = 0;
   int? _startHour;
   int? _endHour;
+  bool _isRecorded = false;
+  bool get _isFootballCourt {
+    final raw = (widget.court['sportType']?.toString() ?? 'Football').trim().toLowerCase();
+    return raw.isEmpty || raw == 'football';
+  }
   bool isLoading = true;
   bool isBooking = false;
   String? message;
@@ -215,6 +220,7 @@ class _BookingPageState extends State<BookingPage> {
         date: date,
         from: _startHour!,
         to: _endHour!,
+        isRecorded: _isFootballCourt && _isRecorded,
       );
 
       setState(() {
@@ -269,6 +275,7 @@ class _BookingPageState extends State<BookingPage> {
               YallaTabHeader(
                 title: isAr ? 'احجز موعداً' : 'Book a slot',
                 showLogo: false,
+                showAccountButton: false,
               ),
 
               Expanded(
@@ -502,6 +509,108 @@ class _BookingPageState extends State<BookingPage> {
                             ),
                           ],
                           const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Recorded / Not Recorded Toggle (Football only)
+                  if (_isFootballCourt)
+                    Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      r.pageHorizontalPadding,
+                      0,
+                      r.pageHorizontalPadding,
+                      6,
+                    ),
+                    child: LiquidGlassBarSurface(
+                      borderRadius: 18,
+                      padding: const EdgeInsets.all(6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _isRecorded = false);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  color: !_isRecorded
+                                      ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: !_isRecorded
+                                        ? AppTheme.turfGreen.withValues(alpha: 0.65)
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.videocam_off_outlined,
+                                      size: 16,
+                                      color: !_isRecorded ? AppTheme.turfGreenLight : Colors.white60,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      isAr ? 'بدون تسجيل' : 'Not Recorded',
+                                      style: TextStyle(
+                                        color: !_isRecorded ? Colors.white : Colors.white60,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _isRecorded = true);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  color: _isRecorded
+                                      ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: _isRecorded
+                                        ? AppTheme.turfGreen.withValues(alpha: 0.65)
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.videocam_outlined,
+                                      size: 16,
+                                      color: _isRecorded ? AppTheme.turfGreenLight : Colors.white60,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      isAr ? 'مُسجلة بالفيديو' : 'Recorded',
+                                      style: TextStyle(
+                                        color: _isRecorded ? Colors.white : Colors.white60,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

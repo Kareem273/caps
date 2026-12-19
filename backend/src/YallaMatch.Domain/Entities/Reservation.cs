@@ -19,6 +19,7 @@ public sealed class Reservation
     public int ToHour { get; set; }
     public decimal Price { get; set; }
     public BookingSource Source { get; set; } = BookingSource.Online;
+    public bool IsRecorded { get; set; }
     public ReservationStatus Status { get; set; }
     public PaymentStatus PaymentStatus { get; set; }
     public string? QrToken { get; set; }

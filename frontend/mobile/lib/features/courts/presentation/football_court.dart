@@ -7,6 +7,7 @@ import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/features/bookings/presentation/booking_page.dart';
+import 'package:yalla_match/features/courts/presentation/courts_map_page.dart';
 import 'package:yalla_match/shared/models/court_sport.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
@@ -54,6 +55,10 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
     final pos = await CourtLocationService.getCurrentPosition(forceRefresh: forceRefresh);
     if (mounted && pos != null) {
       setState(() => _userPos = pos);
+      if (allCourts.isNotEmpty) {
+        final updated = await CourtLocationService.prefetchDrivingDistances(allCourts, pos);
+        if (updated && mounted) setState(() {});
+      }
     }
   }
 
@@ -69,6 +74,10 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
         allCourts = data;
         isLoading = false;
       });
+      if (_userPos != null) {
+        final updated = await CourtLocationService.prefetchDrivingDistances(data, _userPos);
+        if (updated && mounted) setState(() {});
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -120,6 +129,7 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
                     ? 'ملاعب ${_selectedSport.arabicLabel}'
                     : '${_selectedSport.label} Courts',
                 showLogo: false,
+                showAccountButton: false,
               ),
 
               Expanded(
@@ -136,29 +146,64 @@ class _FootballCourtPageState extends State<FootballCourtPage> {
                     r.pageHorizontalPadding,
                     r.scaled(10, min: 8, max: 12),
                   ),
-                  child: LiquidGlassTextField(
-                    controller: _searchCtrl,
-                    label: '',
-                    hint: isAr ? 'ابحث باسم الملعب أو المنطقة...' : 'Search court name or area...',
-                    icon: Icons.search_rounded,
-                    borderRadius: 22,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: r.scaled(14, min: 11, max: 16),
-                      vertical: r.scaled(10, min: 8, max: 12),
-                    ),
-                    trailingWidget: _searchQuery.isEmpty
-                        ? null
-                        : GestureDetector(
-                            onTap: () {
-                              _searchCtrl.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                            child: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.white60,
-                              size: 18,
-                            ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: LiquidGlassTextField(
+                          controller: _searchCtrl,
+                          label: '',
+                          hint: isAr ? 'ابحث باسم الملعب أو المنطقة...' : 'Search court name or area...',
+                          icon: Icons.search_rounded,
+                          borderRadius: 22,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: r.scaled(14, min: 11, max: 16),
+                            vertical: r.scaled(10, min: 8, max: 12),
                           ),
+                          trailingWidget: _searchQuery.isEmpty
+                              ? null
+                              : GestureDetector(
+                                  onTap: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  child: const Icon(
+                                    Icons.close_rounded,
+                                    color: Colors.white60,
+                                    size: 18,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => CourtsMapPage(
+                                courts: allCourts
+                                    .whereType<Map>()
+                                    .map((e) => Map<String, dynamic>.from(e))
+                                    .toList(),
+                              ),
+                            ),
+                          );
+                        },
+                        child: LiquidGlassBarSurface(
+                          borderRadius: 20,
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.map_outlined, color: AppTheme.turfGreenLight, size: 19),
+                              const SizedBox(width: 5),
+                              Text(
+                                isAr ? 'الخريطة' : 'Map',
+                                style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 

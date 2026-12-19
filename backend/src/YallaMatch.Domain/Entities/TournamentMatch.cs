@@ -13,5 +13,8 @@ public sealed class TournamentMatch
     public int FromHour { get; set; }
     public int ToHour { get; set; }
     public bool IsScheduled { get; set; }
+    public bool IsCompleted { get; set; }
+    public int? HomeScore { get; set; }
+    public int? AwayScore { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

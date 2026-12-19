@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
@@ -9,6 +10,8 @@ import 'package:yalla_match/features/auth/presentation/customer_auth_page.dart';
 import 'package:yalla_match/features/bookings/presentation/booking_confirmed_page.dart';
 import 'package:yalla_match/features/bookings/presentation/payment_transfer_page.dart';
 import 'package:yalla_match/features/landing/presentation/landing_page.dart';
+import 'package:yalla_match/features/notifications/presentation/notifications_page.dart';
+import 'package:yalla_match/features/profile/presentation/player_profile_page.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
@@ -22,6 +25,8 @@ class PlayerAccountPage extends StatefulWidget {
 class _PlayerAccountPageState extends State<PlayerAccountPage> {
   List<Map<String, dynamic>> _bookings = [];
   bool _loadingBookings = true;
+  int _avatarVersion = 0;
+  bool _uploadingAvatar = false;
 
   @override
   void initState() {
@@ -50,6 +55,369 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
     } catch (_) {
       if (mounted) setState(() => _loadingBookings = false);
     }
+  }
+
+  Future<void> _showBookingDetailsSheet(Map<String, dynamic> booking, bool isAr) async {
+    final courtName = booking['courtName']?.toString() ?? 'Court';
+    final date = booking['date']?.toString() ?? '';
+    final fromHour = int.tryParse(booking['fromHour']?.toString() ?? '');
+    final toHour = int.tryParse(booking['toHour']?.toString() ?? '');
+    final status = booking['status']?.toString() ?? 'Pending';
+    final paymentStatus = booking['paymentStatus']?.toString() ?? status;
+    final price = booking['price']?.toString() ?? booking['totalPrice']?.toString() ?? '0';
+    final trackingCode = booking['trackingCode']?.toString() ?? '-';
+    final qrToken = booking['qrToken']?.toString() ?? '-';
+    final isRecorded = booking['isRecorded'] == true;
+    final isAwaitingPayment = status.toLowerCase() == 'awaitingpaymentscreenshot';
+    final timeText = fromHour != null
+        ? '$date · ${fromHour.toString().padLeft(2, '0')}:00–${((toHour ?? fromHour) + 1).toString().padLeft(2, '0')}:00'
+        : date;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          decoration: BoxDecoration(
+            color: AppTheme.bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                courtName,
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(timeText, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 14),
+              LiquidGlassBarSurface(
+                borderRadius: 18,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    _DetailRow(label: isAr ? 'السعر' : 'Total Price', value: 'EGP $price'),
+                    const SizedBox(height: 8),
+                    _DetailRow(label: isAr ? 'حالة الحجز' : 'Booking Status', value: status),
+                    const SizedBox(height: 8),
+                    _DetailRow(label: isAr ? 'حالة الدفع' : 'Payment Status', value: paymentStatus),
+                    const SizedBox(height: 8),
+                    _DetailRow(
+                      label: isAr ? 'التصوير' : 'Recording',
+                      value: isRecorded
+                          ? (isAr ? 'مُسجلة بالفيديو' : 'Recorded')
+                          : (isAr ? 'بدون تسجيل' : 'Not Recorded'),
+                    ),
+                    const SizedBox(height: 8),
+                    _DetailRow(label: isAr ? 'كود المتابعة' : 'Tracking Code', value: trackingCode),
+                    const SizedBox(height: 8),
+                    _DetailRow(label: 'QR Token', value: qrToken),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _AccountGlassButton(
+                      label: isAr ? 'إغلاق' : 'Close',
+                      height: 44,
+                      borderRadius: 16,
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _AccountGlassButton(
+                      label: isAwaitingPayment
+                          ? (isAr ? 'أكمل الدفع' : 'Pay Now')
+                          : (isAr ? 'عرض التذكرة' : 'View Ticket'),
+                      isPrimary: true,
+                      height: 44,
+                      borderRadius: 16,
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        if (isAwaitingPayment) {
+                          final session = await CustomerSession.getOrCreate();
+                          if (!mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => PaymentTransferPage(
+                                reservation: booking,
+                                customerSessionId: session,
+                              ),
+                            ),
+                          );
+                        } else {
+                          if (!mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => BookingConfirmedPage(reservation: booking),
+                            ),
+                          );
+                        }
+                        if (mounted) _loadBookings();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadAvatar(CustomerAuthProfile auth, bool isAr) async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(isAr ? 'تعذر قراءة الصورة.' : 'Could not read image bytes.')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _uploadingAvatar = true);
+    try {
+      final session = await CustomerSession.getOrCreate();
+      await ApiService.uploadCustomerAvatar(
+        customerSessionId: session,
+        bytes: bytes,
+        filename: picked.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _avatarVersion = DateTime.now().millisecondsSinceEpoch;
+        _uploadingAvatar = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(isAr ? 'تم تحديث صورة الحساب بنجاح.' : 'Profile photo updated.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _showEditProfileSheet(CustomerAuthProfile auth, bool isAr) async {
+    final nameCtrl = TextEditingController(text: auth.name);
+    final phoneCtrl = TextEditingController(text: auth.phone);
+    bool saving = false;
+    String selectedGender = auth.gender ?? 'Male';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.bg,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      isAr ? 'تعديل بيانات الحساب' : 'Edit Profile Data',
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: isAr ? 'الاسم' : 'Full Name',
+                        labelStyle: const TextStyle(color: Colors.white70),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.06),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: isAr ? 'رقم الموبايل' : 'Phone Number',
+                        labelStyle: const TextStyle(color: Colors.white70),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.06),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setSheetState(() => selectedGender = 'Male'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selectedGender == 'Male'
+                                    ? AppTheme.turfGreen.withValues(alpha: 0.22)
+                                    : Colors.white.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selectedGender == 'Male'
+                                      ? AppTheme.turfGreen
+                                      : Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Text(
+                                isAr ? 'ذكر (Male)' : 'Male',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selectedGender == 'Male' ? AppTheme.turfGreenLight : Colors.white70,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setSheetState(() => selectedGender = 'Female'),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selectedGender == 'Female'
+                                    ? Colors.pinkAccent.withValues(alpha: 0.20)
+                                    : Colors.white.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selectedGender == 'Female'
+                                      ? Colors.pinkAccent
+                                      : Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Text(
+                                isAr ? 'أنثى (Female)' : 'Female',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selectedGender == 'Female' ? Colors.pinkAccent.shade100 : Colors.white70,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _AccountGlassButton(
+                            label: isAr ? 'إلغاء' : 'Cancel',
+                            height: 44,
+                            borderRadius: 16,
+                            onPressed: () => Navigator.of(sheetCtx).pop(),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _AccountGlassButton(
+                            label: saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : (isAr ? 'حفظ' : 'Save'),
+                            isPrimary: true,
+                            height: 44,
+                            borderRadius: 16,
+                            onPressed: () async {
+                              if (saving) return;
+                              setSheetState(() => saving = true);
+                              try {
+                                final session = await CustomerSession.getOrCreate();
+                                final updated = await ApiService.updateCustomerProfile(
+                                  customerSessionId: session,
+                                  name: nameCtrl.text,
+                                  phone: phoneCtrl.text,
+                                  gender: selectedGender,
+                                );
+                                await CustomerSession.saveAuth(
+                                  CustomerAuthProfile(
+                                    id: auth.id,
+                                    name: updated['name']?.toString() ?? nameCtrl.text.trim(),
+                                    email: updated['email']?.toString() ?? auth.email,
+                                    phone: updated['phone']?.toString() ?? phoneCtrl.text.trim(),
+                                    token: auth.token,
+                                    gender: updated['gender']?.toString() ?? selectedGender,
+                                  ),
+                                );
+                                if (!sheetCtx.mounted) return;
+                                Navigator.of(sheetCtx).pop();
+                              } catch (e) {
+                                setSheetState(() => saving = false);
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
   }
 
   Future<void> _signOut() async {
@@ -112,22 +480,71 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                             children: [
                               Row(
                                 children: [
-                                  Container(
-                                    width: avatarSize,
-                                    height: avatarSize,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: AppTheme.turfGreen.withValues(alpha: 0.14),
-                                      border: Border.all(color: AppTheme.turfGreen, width: 1.4),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      initial,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: r.scaled(19, min: 16, max: 22),
-                                        fontWeight: FontWeight.w900,
-                                      ),
+                                  GestureDetector(
+                                    onTap: _uploadingAvatar ? null : () => _pickAndUploadAvatar(auth, isAr),
+                                    child: Stack(
+                                      children: [
+                                        Container(
+                                          width: avatarSize,
+                                          height: avatarSize,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: AppTheme.turfGreen.withValues(alpha: 0.14),
+                                            border: Border.all(color: AppTheme.turfGreen, width: 1.4),
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          alignment: Alignment.center,
+                                          child: auth.id.isNotEmpty
+                                              ? Image.network(
+                                                  ApiService.customerAvatarUrl(auth.id, version: _avatarVersion),
+                                                  width: avatarSize,
+                                                  height: avatarSize,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, _, _) => Text(
+                                                    initial,
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: r.scaled(19, min: 16, max: 22),
+                                                      fontWeight: FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                )
+                                              : Text(
+                                                  initial,
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: r.scaled(19, min: 16, max: 22),
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                        ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            width: 19,
+                                            height: 19,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: AppTheme.turfGreen,
+                                              border: Border.all(color: AppTheme.bg, width: 1.5),
+                                            ),
+                                            child: _uploadingAvatar
+                                                ? const Padding(
+                                                    padding: EdgeInsets.all(3),
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 1.5,
+                                                      color: Colors.white,
+                                                    ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.camera_alt_rounded,
+                                                    size: 11,
+                                                    color: Colors.white,
+                                                  ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   SizedBox(width: r.scaled(14, min: 10, max: 16)),
@@ -167,7 +584,10 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  StatusPillBadge(label: isAr ? 'لاعب' : 'Player'),
+                                  GestureDetector(
+                                    onTap: () => _showEditProfileSheet(auth, isAr),
+                                    child: StatusPillBadge(label: isAr ? 'تعديل' : 'Edit'),
+                                  ),
                                 ],
                               ),
                               SizedBox(height: r.scaled(16, min: 12, max: 20)),
@@ -195,6 +615,41 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                                       height: 44,
                                       borderRadius: 16,
                                       onPressed: _signOut,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AccountGlassButton(
+                                      label: isAr ? 'الإحصائيات والفيديوهات' : 'Stats & Videos',
+                                      height: 44,
+                                      borderRadius: 16,
+                                      onPressed: () {
+                                        if (auth.id.isEmpty) return;
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => PlayerProfilePage(customerId: auth.id),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _AccountGlassButton(
+                                      label: isAr ? 'الإشعارات' : 'Notifications',
+                                      height: 44,
+                                      borderRadius: 16,
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => const NotificationsPage(),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
                                 ],
@@ -354,27 +809,7 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
                         subtitle: '$timeText · EGP $price',
                         status: statusLabel,
                         tone: tone,
-                        onTap: () async {
-                          if (isAwaitingPayment) {
-                            final session = await CustomerSession.getOrCreate();
-                            if (!context.mounted) return;
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => PaymentTransferPage(
-                                  reservation: booking,
-                                  customerSessionId: session,
-                                ),
-                              ),
-                            );
-                          } else {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BookingConfirmedPage(reservation: booking),
-                              ),
-                            );
-                          }
-                          if (mounted) _loadBookings();
-                        },
+                        onTap: () => _showBookingDetailsSheet(booking, isAr),
                       );
                     }),
                       ],
@@ -386,6 +821,31 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _DetailRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
+import 'package:yalla_match/core/updates/app_update_service.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/features/landing/presentation/landing_page.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
@@ -187,6 +188,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         icon: Icons.article_outlined,
                         title: isAr ? 'حقوق النشر' : 'Copyright',
                         onTap: () => _openPolicyTab(2),
+                      ),
+                      Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
+                      _SettingsRowTile(
+                        icon: Icons.system_update_rounded,
+                        title: isAr ? 'التحقق من التحديثات' : 'Check for Updates',
+                        onTap: () => AppUpdateService.checkForUpdate(context, manual: true),
                       ),
                     ],
                   ),

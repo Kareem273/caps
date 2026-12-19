@@ -1,9 +1,10 @@
 ﻿import 'dart:async';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
+import 'package:yalla_match/core/notifications/notification_service.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
@@ -97,11 +98,11 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
   }
 
   Future<void> uploadScreenshot() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
     );
-    if (picked == null || picked.files.isEmpty) return;
+    if (picked == null) return;
 
     setState(() {
       isUploading = true;
@@ -110,9 +111,9 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
     });
 
     try {
-      final file = picked.files.first;
-      final fileName = file.name.isNotEmpty ? file.name : 'payment-confirmation.png';
-      final sizeBytes = file.size;
+      final bytes = await picked.readAsBytes();
+      final fileName = picked.name.isNotEmpty ? picked.name : 'payment-confirmation.png';
+      final sizeBytes = bytes.length;
       final sizeLabel = sizeBytes >= 1024 * 1024
           ? '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
           : '${(sizeBytes / 1024).ceil()} KB';
@@ -127,16 +128,16 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
               playerId: openMatchPlayerId,
               customerSessionId: widget.customerSessionId,
               fileName: fileName,
-              bytes: file.bytes,
-              path: file.path,
+              bytes: bytes,
+              path: picked.path,
             )
           : activationTournamentId != null
           ? await ApiService.uploadTournamentActivationScreenshot(
               tournamentId: activationTournamentId,
               customerSessionId: widget.customerSessionId,
               fileName: fileName,
-              bytes: file.bytes,
-              path: file.path,
+              bytes: bytes,
+              path: picked.path,
             )
           : (tournamentId != null && teamId != null)
               ? await ApiService.uploadTournamentTeamScreenshot(
@@ -144,15 +145,15 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
                   teamId: teamId,
                   customerSessionId: widget.customerSessionId,
                   fileName: fileName,
-                  bytes: file.bytes,
-                  path: file.path,
+                  bytes: bytes,
+                  path: picked.path,
                 )
               : await ApiService.uploadPaymentScreenshot(
                   reservationId: widget.reservation['id'].toString(),
                   customerSessionId: widget.customerSessionId,
                   fileName: fileName,
-                  bytes: file.bytes,
-                  path: file.path,
+                  bytes: bytes,
+                  path: picked.path,
                 );
       if (!mounted) return;
       setState(() {
@@ -162,6 +163,7 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
         _uploadedFileSizeLabel = sizeLabel;
         message = null;
       });
+      NotificationService.checkNow();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -261,6 +263,7 @@ class _PaymentTransferPageState extends State<PaymentTransferPage> {
               YallaTabHeader(
                 title: isAr ? 'الدفع' : 'Payment',
                 showLogo: false,
+                showAccountButton: false,
               ),
               Expanded(
                 child: ResponsiveBody(

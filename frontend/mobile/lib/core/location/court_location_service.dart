@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 
 typedef LatLngPoint = ({double lat, double lng});
 
@@ -7,6 +9,7 @@ class CourtLocationService {
   static LatLngPoint? _cachedPosition;
   static DateTime? _cachedAt;
   static const Duration _cacheTtl = Duration(minutes: 2);
+  static final Map<String, double> _drivingKmCache = {};
 
   static final RegExp _coordPattern = RegExp(r'(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)');
 
@@ -48,8 +51,8 @@ class CourtLocationService {
 
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 6),
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
         ),
       );
       _cachedPosition = (lat: pos.latitude, lng: pos.longitude);
@@ -60,11 +63,16 @@ class CourtLocationService {
     }
   }
 
-  /// Returns distance in kilometers from [userPos] to [court], or `null` if coordinates are unavailable.
+  /// Returns driving distance in kilometers (if fetched from OSRM) or straight-line fallback from [userPos] to [court].
   static double? distanceKmToCourt(dynamic court, LatLngPoint? userPos) {
     if (userPos == null || court is! Map) return null;
     final coords = parseCoordinates(court['locationUrl']?.toString());
     if (coords == null) return null;
+
+    final key = _cacheKey(userPos, coords);
+    final drivingKm = _drivingKmCache[key];
+    if (drivingKm != null) return drivingKm;
+
     return Geolocator.distanceBetween(
           userPos.lat,
           userPos.lng,
@@ -72,6 +80,50 @@ class CourtLocationService {
           coords.lng,
         ) /
         1000.0;
+  }
+
+  static String _cacheKey(LatLngPoint userPos, LatLngPoint courtCoords) =>
+      '${userPos.lat.toStringAsFixed(3)},${userPos.lng.toStringAsFixed(3)}|${courtCoords.lat.toStringAsFixed(4)},${courtCoords.lng.toStringAsFixed(4)}';
+
+  /// Fetches real road driving distances from OSRM in parallel so distances match Google Maps.
+  static Future<bool> prefetchDrivingDistances(
+    List<dynamic> courts,
+    LatLngPoint? userPos,
+  ) async {
+    if (userPos == null || courts.isEmpty) return false;
+    var updated = false;
+    final seenKeys = <String>{};
+
+    await Future.wait(
+      courts.map((court) async {
+        if (court is! Map) return;
+        final coords = parseCoordinates(court['locationUrl']?.toString());
+        if (coords == null) return;
+        final key = _cacheKey(userPos, coords);
+        if (_drivingKmCache.containsKey(key) || !seenKeys.add(key)) return;
+
+        try {
+          final uri = Uri.parse(
+            'https://router.project-osrm.org/route/v1/driving/'
+            '${userPos.lng},${userPos.lat};${coords.lng},${coords.lat}?overview=false',
+          );
+          final res = await http.get(uri).timeout(const Duration(seconds: 6));
+          if (res.statusCode == 200) {
+            final data = jsonDecode(res.body);
+            final routes = data['routes'] as List<dynamic>?;
+            if (routes != null && routes.isNotEmpty) {
+              final meters = (routes.first['distance'] as num?)?.toDouble();
+              if (meters != null && meters > 0) {
+                _drivingKmCache[key] = meters / 1000.0;
+                updated = true;
+              }
+            }
+          }
+        } catch (_) {}
+      }),
+    );
+
+    return updated;
   }
 
   /// Filters courts by [query] (matching name or place) and sorts nearest-first when [sortByNearest] is true.

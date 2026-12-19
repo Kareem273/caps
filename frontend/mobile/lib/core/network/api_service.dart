@@ -6,7 +6,7 @@ class ApiService {
   static String? _adminToken;
   static String? _customerToken;
   static const _customerSessionHeader = 'X-Customer-Session';
-  static const Duration _defaultTimeout = Duration(seconds: 12);
+  static const Duration _defaultTimeout = Duration(seconds: 30);
 
   static void setCustomerToken(String? token) {
     final normalized = (token != null && token.trim().isNotEmpty) ? token.trim() : null;
@@ -89,6 +89,10 @@ class ApiService {
     const fromEnv = String.fromEnvironment('API_BASE_URL', defaultValue: '');
     if (fromEnv.isNotEmpty) return fromEnv.trim();
 
+    if (kReleaseMode) {
+      return 'https://yallamatchapi.tryasp.net/api';
+    }
+
     if (kIsWeb) {
       return 'http://localhost:5000/api';
     }
@@ -123,6 +127,14 @@ class ApiService {
   static String courtImageUrl(String courtId) {
     final normalizedBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
     return '$normalizedBase/courts/$courtId/image';
+  }
+
+  static Future<Map<String, dynamic>> getAppVersion() async {
+    final res = await http.get(_uri('/app-version')).timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Failed to check app version (${res.statusCode})');
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
   static Future<List<dynamic>> getCourts({String? sportType, bool forceRefresh = false}) async {
@@ -179,6 +191,7 @@ class ApiService {
     required String phone,
     required String email,
     required String password,
+    String? gender,
     String? customerSessionId,
   }) async {
     final res = await http
@@ -193,6 +206,7 @@ class ApiService {
             'phone': phone.trim(),
             'email': email.trim(),
             'password': password,
+            if (gender != null && gender.isNotEmpty) 'gender': gender,
           }),
         )
         .timeout(_defaultTimeout);
@@ -271,7 +285,7 @@ class ApiService {
       final res = await http.get(
         _uri('/reservations/mine'),
         headers: _customerHeaders(customerSessionId),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(_defaultTimeout);
       if (res.statusCode != 200) return [];
       final decoded = jsonDecode(res.body);
       final list = decoded is List ? decoded : [];
@@ -289,7 +303,7 @@ class ApiService {
     required String date,
   }) async {
     try {
-      final res = await http.get(_uri('/courts/$courtId/slots?date=$date')).timeout(const Duration(seconds: 10));
+      final res = await http.get(_uri('/courts/$courtId/slots?date=$date')).timeout(_defaultTimeout);
       if (res.statusCode != 200) return [];
       final decoded = jsonDecode(res.body);
       return decoded is List ? decoded : [];
@@ -306,6 +320,7 @@ class ApiService {
     required int to,
     String? customerName,
     String? customerPhone,
+    bool isRecorded = false,
   }) async {
     final res = await http
         .post(
@@ -321,9 +336,10 @@ class ApiService {
             'date': date,
             'fromHour': from,
             'toHour': to,
+            'isRecorded': isRecorded,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 201 && res.statusCode != 200) {
       String message;
       switch (res.statusCode) {
@@ -771,7 +787,7 @@ class ApiService {
           _uri('/tournaments$query'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200) {
       final stale = _tournamentsCache[cacheKey];
       if (stale != null) return stale.data;
@@ -801,7 +817,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200) {
       final stale = _tournamentByIdCache[cacheKey];
       if (stale != null) return stale.data;
@@ -855,7 +871,7 @@ class ApiService {
             'matches': matches,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode == 401 || res.statusCode == 403) {
       throw Exception(_extractError(res.body, 'You must have a player account to create a tournament.'));
     }
@@ -886,7 +902,7 @@ class ApiService {
             'captainPhone': captainPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not join competition'));
     }
@@ -959,7 +975,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId/teams/$teamId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not withdraw team'));
     }
@@ -998,7 +1014,7 @@ class ApiService {
             'isScheduled': isScheduled,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not save match schedule'));
     }
@@ -1015,7 +1031,7 @@ class ApiService {
           _uri('/tournaments/$tournamentId/matches/generate'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not generate fixtures'));
     }
@@ -1104,7 +1120,7 @@ class ApiService {
             'playerPhone': playerPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 201 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not create open match'));
     }
@@ -1130,7 +1146,7 @@ class ApiService {
             'playerPhone': playerPhone,
           }),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception(_extractError(res.body, 'Could not join open match'));
     }
@@ -1176,11 +1192,251 @@ class ApiService {
           _uri('/open-matches/$openMatchId/players/$playerId'),
           headers: _customerHeaders(customerSessionId),
         )
-        .timeout(const Duration(seconds: 10));
+        .timeout(_defaultTimeout);
     if (res.statusCode != 204 && res.statusCode != 200) {
       throw Exception(_extractError(res.body, 'Could not leave open match'));
     }
     clearOpenMatchesCache();
+  }
+
+  static Future<Map<String, dynamic>> getPlayerProfile(String customerId) async {
+    final res = await http
+        .get(_uri('/players/$customerId/profile'), headers: _customerHeaders(''))
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not load player profile'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<List<dynamic>> getRefereeMatches(String refereeToken) async {
+    final res = await http
+        .get(
+          _uri('/referee/matches'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not load referee matches'));
+    }
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<void> finishRefereeMatch(String matchId, String refereeToken) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/finish'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not finish match'));
+    }
+  }
+
+  static Future<void> recordRefereeResult({
+    required String matchId,
+    required String refereeToken,
+    required String winningTeam,
+    required List<Map<String, dynamic>> players,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/result'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+          body: jsonEncode({
+            'winningTeam': winningTeam,
+            'players': players,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not save match result'));
+    }
+  }
+
+  static Future<void> addRefereeVideo({
+    required String matchId,
+    required String refereeToken,
+    required String youtubeUrl,
+    required String title,
+    int? startTimeSeconds,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/video'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+          body: jsonEncode({
+            'youtubeUrl': youtubeUrl.trim(),
+            'title': title.trim(),
+            'startTimeSeconds': startTimeSeconds,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not save video link'));
+    }
+  }
+
+  static Future<Map<String, dynamic>> verifyCustomerEmail({
+    required String email,
+    required String code,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/verify-email'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email.trim(), 'code': code.trim()}),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Invalid verification code'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> resendCustomerVerification({
+    required String email,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/resend-verification'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email.trim()}),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not resend code'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> loginWithGoogle({
+    required String customerSessionId,
+    String? idToken,
+    String? accessToken,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/auth/customer/google'),
+          headers: {
+            'Content-Type': 'application/json',
+            ..._customerHeaders(customerSessionId),
+          },
+          body: jsonEncode({
+            if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+            if (accessToken != null && accessToken.isNotEmpty) 'accessToken': accessToken,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Google sign-in failed'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static String customerAvatarUrl(String customerId, {int? version}) {
+    final base = _uri('/auth/customer/$customerId/avatar').toString();
+    return version != null ? '$base?v=$version' : base;
+  }
+
+  static Future<Map<String, dynamic>> updateCustomerProfile({
+    required String customerSessionId,
+    required String name,
+    required String phone,
+    String? gender,
+  }) async {
+    final res = await http
+        .put(
+          _uri('/auth/customer/profile'),
+          headers: {
+            'Content-Type': 'application/json',
+            ..._customerHeaders(customerSessionId),
+          },
+          body: jsonEncode({
+            'name': name.trim(),
+            'phone': phone.trim(),
+            if (gender != null && gender.isNotEmpty) 'gender': gender,
+          }),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to update profile'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> uploadCustomerAvatar({
+    required String customerSessionId,
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final req = http.MultipartRequest('POST', _uri('/auth/customer/avatar'));
+    req.headers.addAll(_customerHeaders(customerSessionId));
+    req.files.add(http.MultipartFile.fromBytes('avatar', bytes, filename: filename));
+    final streamed = await req.send().timeout(_defaultTimeout);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to upload avatar'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> getNotifications({
+    required String customerSessionId,
+    int limit = 50,
+  }) async {
+    final res = await http
+        .get(
+          _uri('/notifications?limit=$limit'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to load notifications'));
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  static Future<void> markNotificationRead({
+    required String customerSessionId,
+    required String notificationId,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/notifications/$notificationId/read'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to mark notification read'));
+    }
+  }
+
+  static Future<void> markAllNotificationsRead({
+    required String customerSessionId,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/notifications/read-all'),
+          headers: _customerHeaders(customerSessionId),
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Failed to mark all notifications read'));
+    }
   }
 
   static String _extractError(String body, String fallback) {

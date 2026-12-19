@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +31,7 @@ public sealed class OpenMatchesController(
 
         var query = db.OpenMatches
             .AsNoTracking()
-            .Where(m => m.Status != OpenMatchStatus.Cancelled)
+            .Where(m => m.Status != OpenMatchStatus.Cancelled && m.SportType == CourtSportType.Football)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(sportType) &&
@@ -61,6 +63,8 @@ public sealed class OpenMatchesController(
                 m.FilledAtUtc,
                 m.CancellationReason,
                 m.CreatedAtUtc,
+                m.IsRecorded,
+                m.IsLadiesOnly,
                 Players = m.Players
                     .Where(p => !p.IsWithdrawn)
                     .OrderBy(p => p.JoinedAtUtc)
@@ -79,14 +83,25 @@ public sealed class OpenMatchesController(
                         p.TrackingCode,
                         p.RejectionReason,
                         p.NotifiedForPaymentAtUtc,
-                        p.JoinedAtUtc
+                        p.JoinedAtUtc,
+                        p.AssignedTeam
                     })
                     .ToList()
             })
             .ToListAsync();
 
+        var matchIds = rows.Select(r => r.Id).ToList();
+        var refLookup = await (
+            from mr in db.MatchRecords.AsNoTracking()
+            join rp in db.RefereeProfiles.AsNoTracking() on mr.RefereeUserId equals rp.SubjectId
+            where mr.OpenMatchId != null && matchIds.Contains(mr.OpenMatchId.Value)
+            select new { OpenMatchId = mr.OpenMatchId!.Value, rp.FullName, rp.Area }
+        ).ToDictionaryAsync(x => x.OpenMatchId, x => new { x.FullName, x.Area });
+
         var dtos = rows.Select(m =>
         {
+            refLookup.TryGetValue(m.Id, out var refInfo);
+
             var playerDtos = m.Players.Select(p => new OpenMatchPlayerDto(
                 p.Id,
                 p.OpenMatchId,
@@ -100,7 +115,9 @@ public sealed class OpenMatchesController(
                 p.TrackingCode,
                 p.RejectionReason,
                 p.NotifiedForPaymentAtUtc,
-                p.JoinedAtUtc)).ToList();
+                p.JoinedAtUtc,
+                p.AssignedTeam,
+                p.CustomerId)).ToList();
 
             var myPlayerRow = m.Players.FirstOrDefault(p =>
                 (customerId != null && p.CustomerId == customerId) ||
@@ -131,7 +148,11 @@ public sealed class OpenMatchesController(
                 m.CancellationReason,
                 m.CreatedAtUtc,
                 myPlayerDto,
-                playerDtos);
+                playerDtos,
+                refInfo?.FullName,
+                refInfo?.Area,
+                m.IsRecorded,
+                m.IsLadiesOnly);
         }).ToList();
 
         return Ok(dtos);
@@ -155,7 +176,7 @@ public sealed class OpenMatchesController(
 
         Customer? customer = customerId is Guid cId
             ? await db.Customers.FirstOrDefaultAsync(c => c.Id == cId)
-            : null;
+            : await db.Customers.FirstOrDefaultAsync(c => c.SessionId == sessionHash);
 
         var playerName = !string.IsNullOrWhiteSpace(request.PlayerName)
             ? request.PlayerName.Trim()
@@ -272,7 +293,7 @@ public sealed class OpenMatchesController(
 
         Customer? customer = customerId is Guid cId
             ? await db.Customers.FirstOrDefaultAsync(c => c.Id == cId)
-            : null;
+            : await db.Customers.FirstOrDefaultAsync(c => c.SessionId == sessionHash);
 
         var playerName = !string.IsNullOrWhiteSpace(request.PlayerName)
             ? request.PlayerName.Trim()
@@ -284,6 +305,29 @@ public sealed class OpenMatchesController(
         if (string.IsNullOrWhiteSpace(playerName) || string.IsNullOrWhiteSpace(playerPhone))
             return BadRequest("Your name and phone number are required to join.");
 
+        if (match.IsLadiesOnly)
+        {
+            if (customer is null || string.IsNullOrWhiteSpace(customer.Gender))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "هذا الحجز مخصص للبنات فقط (Ladies Only). يرجى تسجيل الدخول وتحديد النوع (أنثى) في حسابك أولاً."
+                });
+            }
+
+            if (!string.Equals(customer.Gender, "Female", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "عذراً، هذا الحجز مخصص للبنات فقط (Ladies Only) ولا يمكن لحسابات الأولاد الانضمام إليه."
+                });
+            }
+        }
+
+        var teamACount = match.Players.Count(p => !p.IsWithdrawn && p.AssignedTeam == "TeamA");
+        var teamBCount = match.Players.Count(p => !p.IsWithdrawn && p.AssignedTeam == "TeamB");
+        var assignedTeam = teamACount <= teamBCount ? "TeamA" : "TeamB";
+
         var nowUtc = DateTimeOffset.UtcNow;
         var player = new OpenMatchPlayer
         {
@@ -292,11 +336,13 @@ public sealed class OpenMatchesController(
             CustomerSessionId = sessionHash,
             PlayerName = playerName,
             PlayerPhone = playerPhone,
+            AssignedTeam = assignedTeam,
             AmountDue = match.PerPlayerPrice,
             PaymentStatus = PaymentStatus.NotUploaded,
             TrackingCode = Codes.NewTrackingCode(),
             JoinedAtUtc = nowUtc
         };
+        match.Version++;
         player.QrToken = Codes.NewQrToken(player.Id);
 
         db.OpenMatchPlayers.Add(player);
@@ -451,4 +497,268 @@ public sealed class OpenMatchesController(
     private static bool CanAccessPlayer(OpenMatchPlayer player, string sessionHash, Guid? customerId) =>
         (customerId != null && player.CustomerId == customerId) ||
         (!string.IsNullOrEmpty(sessionHash) && player.CustomerSessionId == sessionHash);
+
+    [HttpGet("templates")]
+    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    public async Task<IActionResult> ListTemplates(CancellationToken ct)
+    {
+        var list = await db.OpenMatchTemplates
+            .AsNoTracking()
+            .Include(t => t.Court).ThenInclude(c => c.Venue)
+            .OrderBy(t => t.Court.Name)
+            .Select(t => new
+            {
+                t.Id,
+                t.CourtId,
+                venueName = t.Court.Venue != null ? t.Court.Venue.Name : "Venue",
+                courtName = t.Court.Name,
+                t.IsEnabled,
+                t.FromHour,
+                t.ToHour,
+                t.MaxPlayers,
+                t.PerPlayerPrice,
+                t.DaysAhead,
+                t.IsRecorded,
+                t.IsLadiesOnly,
+                t.DaysOfWeekCsv,
+                t.UpdatedAtUtc
+            })
+            .ToListAsync(ct);
+        return Ok(list);
+    }
+
+    public sealed record UpsertTemplateDto(
+        bool IsEnabled,
+        int FromHour,
+        int ToHour,
+        int MaxPlayers,
+        decimal PerPlayerPrice,
+        int DaysAhead = 7,
+        string? DaysOfWeekCsv = null,
+        bool IsRecorded = false,
+        bool IsLadiesOnly = false);
+
+    [HttpPut("templates/{courtId:guid}")]
+    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    public async Task<IActionResult> UpsertTemplate(Guid courtId, [FromBody] UpsertTemplateDto req, CancellationToken ct)
+    {
+        var court = await db.Courts.FirstOrDefaultAsync(c => c.Id == courtId, ct);
+        if (court is null) return NotFound(new { message = "Court not found." });
+        if (court.SportType != CourtSportType.Football)
+            return BadRequest(new { message = "Open matches and recording are available for Football courts only." });
+
+        var tpl = await db.OpenMatchTemplates.FirstOrDefaultAsync(t => t.CourtId == courtId, ct);
+        if (tpl is null)
+        {
+            tpl = new OpenMatchTemplate
+            {
+                Id = Guid.NewGuid(),
+                CourtId = courtId,
+                VenueId = court.VenueId,
+                IsEnabled = req.IsEnabled,
+                FromHour = req.FromHour,
+                ToHour = req.ToHour,
+                MaxPlayers = req.MaxPlayers,
+                PerPlayerPrice = req.PerPlayerPrice,
+                DaysAhead = req.DaysAhead,
+                IsRecorded = req.IsRecorded,
+                IsLadiesOnly = req.IsLadiesOnly,
+                DaysOfWeekCsv = req.DaysOfWeekCsv,
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            };
+            db.OpenMatchTemplates.Add(tpl);
+        }
+        else
+        {
+            tpl.IsEnabled = req.IsEnabled;
+            tpl.FromHour = req.FromHour;
+            tpl.ToHour = req.ToHour;
+            tpl.MaxPlayers = req.MaxPlayers;
+            tpl.PerPlayerPrice = req.PerPlayerPrice;
+            tpl.DaysAhead = req.DaysAhead;
+            tpl.IsRecorded = req.IsRecorded;
+            tpl.IsLadiesOnly = req.IsLadiesOnly;
+            tpl.DaysOfWeekCsv = req.DaysOfWeekCsv;
+            tpl.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        if (req.IsEnabled)
+        {
+            await YallaMatch.Infrastructure.Services.OpenMatchDailyGenerator.RunOnceAsync(db, slotLocks, null, ct);
+        }
+
+        return Ok(tpl);
+    }
+
+    [HttpGet("owner-templates")]
+    [Authorize]
+    public async Task<IActionResult> ListOwnerTemplates(CancellationToken ct)
+    {
+        var isSuperAdmin = User.IsInRole(nameof(UserRole.SuperAdmin));
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        Guid.TryParse(sub, out var adminId);
+
+        var courtsQuery = db.Courts.AsNoTracking()
+            .Include(c => c.Venue)
+            .Where(c => c.IsActive && c.SportType == CourtSportType.Football);
+
+        if (!isSuperAdmin)
+        {
+            var venueIds = await db.VenueMemberships.AsNoTracking()
+                .Where(m => m.AdminId == adminId && m.IsActive)
+                .Select(m => m.VenueId)
+                .ToListAsync(ct);
+
+            courtsQuery = courtsQuery.Where(c =>
+                (c.VenueId.HasValue && venueIds.Contains(c.VenueId.Value)) ||
+                (c.Venue != null && c.Venue.OwnerAdminId == adminId));
+        }
+
+        var courtIds = await courtsQuery.Select(c => c.Id).ToListAsync(ct);
+        var templates = await db.OpenMatchTemplates.AsNoTracking()
+            .Where(t => courtIds.Contains(t.CourtId))
+            .Select(t => new
+            {
+                t.CourtId,
+                t.IsEnabled,
+                t.FromHour,
+                t.ToHour,
+                t.MaxPlayers,
+                t.PerPlayerPrice,
+                t.DaysAhead
+            })
+            .ToListAsync(ct);
+
+        return Ok(templates);
+    }
+
+    public sealed record OwnerToggleOpenPlayDto(
+        bool IsEnabled,
+        int? FromHour = null,
+        int? MaxPlayers = null,
+        decimal? PerPlayerPrice = null);
+
+    [HttpPut("owner-templates/{courtId:guid}/toggle")]
+    [Authorize]
+    public async Task<IActionResult> OwnerToggleOpenPlay(Guid courtId, [FromBody] OwnerToggleOpenPlayDto req, CancellationToken ct)
+    {
+        var court = await db.Courts.Include(c => c.Venue).FirstOrDefaultAsync(c => c.Id == courtId, ct);
+        if (court is null) return NotFound(new { message = "Court not found." });
+        if (court.SportType != CourtSportType.Football)
+            return BadRequest(new { message = "Open Play is available for Football courts only." });
+
+        var isSuperAdmin = User.IsInRole(nameof(UserRole.SuperAdmin));
+        if (!isSuperAdmin)
+        {
+            var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+            if (!Guid.TryParse(sub, out var adminId))
+                return Forbid();
+
+            var isOwner = court.Venue?.OwnerAdminId == adminId;
+            var isMember = court.VenueId.HasValue && await db.VenueMemberships.AsNoTracking()
+                .AnyAsync(m => m.VenueId == court.VenueId.Value && m.AdminId == adminId && m.IsActive, ct);
+            if (!isOwner && !isMember)
+                return Forbid();
+        }
+
+        var tpl = await db.OpenMatchTemplates.FirstOrDefaultAsync(t => t.CourtId == courtId, ct);
+        var defaultPrice = Math.Max(10m, Math.Round(court.Price / 10m, 0));
+        if (tpl is null)
+        {
+            var fromHour = Math.Clamp(req.FromHour ?? 20, 0, 22);
+            tpl = new OpenMatchTemplate
+            {
+                Id = Guid.NewGuid(),
+                CourtId = courtId,
+                VenueId = court.VenueId,
+                IsEnabled = req.IsEnabled,
+                FromHour = fromHour,
+                ToHour = fromHour + 1,
+                MaxPlayers = req.MaxPlayers ?? 10,
+                PerPlayerPrice = req.PerPlayerPrice ?? defaultPrice,
+                DaysAhead = 7,
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            };
+            db.OpenMatchTemplates.Add(tpl);
+        }
+        else
+        {
+            tpl.IsEnabled = req.IsEnabled;
+            if (req.FromHour.HasValue)
+            {
+                tpl.FromHour = Math.Clamp(req.FromHour.Value, 0, 22);
+                tpl.ToHour = tpl.FromHour + 1;
+            }
+            if (req.MaxPlayers.HasValue) tpl.MaxPlayers = req.MaxPlayers.Value;
+            if (req.PerPlayerPrice.HasValue) tpl.PerPlayerPrice = req.PerPlayerPrice.Value;
+            tpl.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        int created = 0;
+        if (req.IsEnabled)
+        {
+            var result = await YallaMatch.Infrastructure.Services.OpenMatchDailyGenerator.RunOnceAsync(db, slotLocks, null, ct);
+            created = result.Created;
+        }
+
+        return Ok(new
+        {
+            courtId = tpl.CourtId,
+            isEnabled = tpl.IsEnabled,
+            fromHour = tpl.FromHour,
+            maxPlayers = tpl.MaxPlayers,
+            perPlayerPrice = tpl.PerPlayerPrice,
+            autoCreatedMatches = created
+        });
+    }
+
+    [HttpPost("templates/run-now")]
+    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    public async Task<IActionResult> RunDailyTemplatesNow(CancellationToken ct)
+    {
+        var (created, skippedConflict, skippedExisting, cancelled) =
+            await YallaMatch.Infrastructure.Services.OpenMatchDailyGenerator.RunOnceAsync(db, slotLocks, null, ct);
+        return Ok(new { created, skippedConflict, skippedExisting, cancelledUnderfilled = cancelled });
+    }
+
+    [HttpPost("{id:guid}/admin-cancel")]
+    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    public async Task<IActionResult> AdminCancelOpenMatch(Guid id, [FromQuery] string? reason = null, CancellationToken ct = default)
+    {
+        var match = await db.OpenMatches.Include(m => m.Players).FirstOrDefaultAsync(m => m.Id == id, ct);
+        if (match is null) return NotFound();
+
+        match.Status = OpenMatchStatus.Cancelled;
+        match.CancellationReason = string.IsNullOrWhiteSpace(reason) ? "Cancelled by SuperAdmin" : reason.Trim();
+        foreach (var p in match.Players.Where(x => !x.IsWithdrawn && x.PaymentStatus == PaymentStatus.Approved))
+        {
+            p.PaymentStatus = PaymentStatus.Refunded;
+        }
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        foreach (var p in match.Players.Where(x => !x.IsWithdrawn))
+        {
+            if (p.CustomerId.HasValue || !string.IsNullOrWhiteSpace(p.CustomerSessionId))
+            {
+                db.AppNotifications.Add(new AppNotification
+                {
+                    RecipientUserId = p.CustomerId,
+                    RecipientSessionId = string.IsNullOrWhiteSpace(p.CustomerSessionId) ? null : p.CustomerSessionId,
+                    Type = "OPEN_MATCH_CANCELLED",
+                    Title = "Open Match Cancelled",
+                    Body = $"{match.Title} on {match.Date} was cancelled. {match.CancellationReason}",
+                    ReferenceId = match.Id.ToString(),
+                    CreatedAtUtc = nowUtc
+                });
+            }
+        }
+
+        await slotLocks.ReleaseSlotsAsync(match.Id, match.CourtId, match.Date, match.FromHour, match.ToHour, match.CancellationReason, ct);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { matchId = match.Id, status = match.Status.ToString() });
+    }
 }

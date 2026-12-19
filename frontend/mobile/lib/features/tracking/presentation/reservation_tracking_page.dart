@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
+import 'package:yalla_match/shared/utils/qr_share_helper.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
@@ -161,6 +161,9 @@ class _ReservationTrackingPageState extends State<ReservationTrackingPage> {
             child: QrImageView(
               data: qrToken,
               size: (resp.width * 0.52).clamp(160.0, 230.0),
+              errorCorrectionLevel: QrErrorCorrectLevel.H,
+              embeddedImage: const AssetImage('assets/images/logo.png'),
+              embeddedImageStyle: const QrEmbeddedImageStyle(size: Size(38, 38)),
             ),
           ),
           SizedBox(height: resp.scaled(16, min: 12, max: 20)),
@@ -379,7 +382,13 @@ class _ReservationTrackingPageState extends State<ReservationTrackingPage> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: QrImageView(data: qrToken, size: thumbSize),
+              child: QrImageView(
+                data: qrToken,
+                size: thumbSize,
+                errorCorrectionLevel: QrErrorCorrectLevel.H,
+                embeddedImage: const AssetImage('assets/images/logo.png'),
+                embeddedImageStyle: const QrEmbeddedImageStyle(size: Size(18, 18)),
+              ),
             ),
           ),
           SizedBox(width: resp.scaled(14, min: 10, max: 16)),
@@ -410,8 +419,10 @@ class _ReservationTrackingPageState extends State<ReservationTrackingPage> {
           GestureDetector(
             onTap: () {
               HapticFeedback.selectionClick();
-              SharePlus.instance.share(
-                ShareParams(text: '${isAr ? "تذكرة الحجز" : "Yalla Match QR Pass"}:\n$qrToken'),
+              QrShareHelper.shareQrImage(
+                qrData: qrToken,
+                trackingCode: r['trackingCode']?.toString(),
+                title: '${isAr ? "تذكرة الحجز" : "Yalla Match QR Pass"}: ${r['trackingCode'] ?? ''}',
               );
             },
             child: LiquidGlassBarSurface(

@@ -24,7 +24,8 @@ public static class DtoMappings
         reservation.TrackingCode,
         reservation.PaymentConfirmation is null ? null : $"/api/admin/reservations/{reservation.Id}/payment-screenshot",
         reservation.CreatedAtUtc,
-        reservation.RejectionReason);
+        reservation.RejectionReason,
+        reservation.IsRecorded);
 
     public static CustomerReservationDto ToCustomerDto(this Reservation reservation) => new(
         reservation.Id,
@@ -44,7 +45,8 @@ public static class DtoMappings
         reservation.TrackingCode,
         reservation.PaymentConfirmation is not null,
         reservation.CreatedAtUtc,
-        reservation.RejectionReason);
+        reservation.RejectionReason,
+        reservation.IsRecorded);
 
     public static RefundDto ToDto(this RefundRecord refund) => new(
         refund.Id,
@@ -208,6 +210,8 @@ public static class DtoMappings
             match.CancellationReason,
             match.CreatedAtUtc,
             myPlayer?.ToDto(),
-            activePlayers);
+            activePlayers,
+            IsRecorded: match.IsRecorded,
+            IsLadiesOnly: match.IsLadiesOnly);
     }
 }

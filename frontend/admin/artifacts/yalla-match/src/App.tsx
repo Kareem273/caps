@@ -13,7 +13,6 @@ import CheckIn from '@/pages/check-in';
 import Refunds from '@/pages/refunds';
 import Activity from '@/pages/activity';
 import StaffManagement from '@/pages/staff';
-import Tournaments from '@/pages/tournaments';
 import { BlockedSlotsProvider } from '@/context/blocked-slots-context';
 import { ThemeProvider, useTheme } from '@/context/theme-context';
 import { RbacProvider } from '@/context/rbac-context';
@@ -28,7 +27,6 @@ function Router({ authenticated }: RouterProps) {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/reservations" component={Reservations} />
-      <Route path="/tournaments" component={Tournaments} />
       <Route path="/courts" component={Courts} />
       <Route path="/time-slots" component={Reservations} />
       <Route path="/check-in" component={CheckIn} />

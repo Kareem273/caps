@@ -19,7 +19,8 @@ public sealed record ReservationDto(
     string? TrackingCode,
     string? PaymentScreenshotUrl,
     DateTimeOffset CreatedAtUtc,
-    string? RejectionReason);
+    string? RejectionReason,
+    bool IsRecorded = false);
 
 public sealed record CustomerReservationDto(
     Guid Id,
@@ -39,7 +40,8 @@ public sealed record CustomerReservationDto(
     string? TrackingCode,
     bool PaymentScreenshotUploaded,
     DateTimeOffset CreatedAtUtc,
-    string? RejectionReason);
+    string? RejectionReason,
+    bool IsRecorded = false);
 
 public sealed record RefundDto(
     Guid Id,
@@ -170,7 +172,9 @@ public sealed record OpenMatchPlayerDto(
     string? TrackingCode,
     string? RejectionReason,
     DateTimeOffset? NotifiedForPaymentAtUtc,
-    DateTimeOffset JoinedAtUtc);
+    DateTimeOffset JoinedAtUtc,
+    string? AssignedTeam = null,
+    Guid? CustomerId = null);
 
 public sealed record OpenMatchDto(
     Guid Id,
@@ -193,4 +197,8 @@ public sealed record OpenMatchDto(
     string? CancellationReason,
     DateTimeOffset CreatedAtUtc,
     OpenMatchPlayerDto? MyPlayer,
-    IReadOnlyList<OpenMatchPlayerDto> Players);
+    IReadOnlyList<OpenMatchPlayerDto> Players,
+    string? RefereeName = null,
+    string? RefereeArea = null,
+    bool IsRecorded = false,
+    bool IsLadiesOnly = false);

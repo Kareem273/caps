@@ -19,20 +19,31 @@ namespace YallaMatch.Infrastructure.Realtime;
 /// </summary>
 public class ScheduleHub(YallaMatchDbContext db, IVenueAuthorizationService auth) : Hub
 {
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
         var httpContext = Context.GetHttpContext();
         var isJwtAuthenticated = Context.User?.Identity?.IsAuthenticated == true;
+        string? sessionHash = null;
         var hasValidCustomerSession = httpContext is not null &&
-            CustomerSessions.TryGetHashFromHeaderOrQuery(httpContext.Request, out _);
+            CustomerSessions.TryGetHashFromHeaderOrQuery(httpContext.Request, out sessionHash);
 
         if (!isJwtAuthenticated && !hasValidCustomerSession)
         {
             Context.Abort();
-            return Task.CompletedTask;
+            return;
         }
 
-        return base.OnConnectedAsync();
+        var sub = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
+        if (Guid.TryParse(sub, out var userId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId:N}", Context.ConnectionAborted);
+        }
+        if (!string.IsNullOrEmpty(sessionHash))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"session:{sessionHash}", Context.ConnectionAborted);
+        }
+
+        await base.OnConnectedAsync();
     }
 
     public async Task JoinCourtRoom(string courtId, string date)
