@@ -1,6 +1,6 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
@@ -186,14 +186,13 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
   }
 
   Future<void> _pickAndUploadAvatar(CustomerAuthProfile auth, bool isAr) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
     );
-    if (result == null || result.files.isEmpty) return;
-    final file = result.files.first;
-    final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(isAr ? 'تعذر قراءة الصورة.' : 'Could not read image bytes.')),
@@ -208,7 +207,7 @@ class _PlayerAccountPageState extends State<PlayerAccountPage> {
       await ApiService.uploadCustomerAvatar(
         customerSessionId: session,
         bytes: bytes,
-        filename: file.name,
+        filename: picked.name,
       );
       if (!mounted) return;
       setState(() {

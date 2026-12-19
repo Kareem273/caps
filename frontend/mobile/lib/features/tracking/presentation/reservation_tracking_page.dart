@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/network/api_service.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
+import 'package:yalla_match/shared/utils/qr_share_helper.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
@@ -419,8 +419,10 @@ class _ReservationTrackingPageState extends State<ReservationTrackingPage> {
           GestureDetector(
             onTap: () {
               HapticFeedback.selectionClick();
-              SharePlus.instance.share(
-                ShareParams(text: '${isAr ? "تذكرة الحجز" : "Yalla Match QR Pass"}:\n$qrToken'),
+              QrShareHelper.shareQrImage(
+                qrData: qrToken,
+                trackingCode: r['trackingCode']?.toString(),
+                title: '${isAr ? "تذكرة الحجز" : "Yalla Match QR Pass"}: ${r['trackingCode'] ?? ''}',
               );
             },
             child: LiquidGlassBarSurface(

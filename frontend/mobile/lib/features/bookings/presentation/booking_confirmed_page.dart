@@ -1,13 +1,13 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/features/bookings/presentation/payment_transfer_page.dart';
 import 'package:yalla_match/features/courts/presentation/home_page.dart';
+import 'package:yalla_match/shared/utils/qr_share_helper.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
@@ -22,10 +22,6 @@ class BookingConfirmedPage extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$label copied to clipboard')),
     );
-  }
-
-  Future<void> _shareValue(String value, String label) async {
-    await SharePlus.instance.share(ShareParams(text: '$label:\n$value'));
   }
 
   Future<void> _returnHome(BuildContext context) async {
@@ -235,9 +231,10 @@ class BookingConfirmedPage extends StatelessWidget {
                               isPrimary: false,
                               height: 46,
                               borderRadius: 18,
-                              onPressed: () => _shareValue(
-                                '${isAr ? "كود الحجز" : "Yalla Match Booking Code"}: $trackingCode${qrToken != null && qrToken.isNotEmpty ? "\nQR: $qrToken" : ""}',
-                                'Yalla Match Booking',
+                              onPressed: () => QrShareHelper.shareQrImage(
+                                qrData: passData,
+                                trackingCode: trackingCode,
+                                title: '${isAr ? "كود الحجز" : "Yalla Match Booking"}: $trackingCode',
                               ),
                             ),
                           ),
