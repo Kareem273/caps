@@ -197,6 +197,31 @@ public sealed class AdminController(
                 Timestamp = DateTimeOffset.UtcNow
             });
 
+            db.AppNotifications.Add(new AppNotification
+            {
+                RecipientUserId = reservation.CustomerId,
+                RecipientSessionId = reservation.CustomerSessionId,
+                Type = "BOOKING_CONFIRMED",
+                Title = "Booking Confirmed!",
+                Body = $"Your payment was approved for {reservation.Court?.Name ?? "the court"} on {reservation.Date} ({reservation.FromHour}:00–{reservation.ToHour + 1}:00). Code: #{reservation.TrackingCode}",
+                ReferenceId = reservation.Id.ToString(),
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            });
+
+            foreach (var conflict in conflictingPending)
+            {
+                db.AppNotifications.Add(new AppNotification
+                {
+                    RecipientUserId = conflict.CustomerId,
+                    RecipientSessionId = conflict.CustomerSessionId,
+                    Type = "BOOKING_REJECTED",
+                    Title = "Booking Cancelled",
+                    Body = $"Another booking was confirmed for {reservation.Court?.Name ?? "the court"} on {conflict.Date} ({conflict.FromHour}:00–{conflict.ToHour + 1}:00).",
+                    ReferenceId = conflict.Id.ToString(),
+                    CreatedAtUtc = DateTimeOffset.UtcNow
+                });
+            }
+
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
@@ -262,6 +287,17 @@ public sealed class AdminController(
             Details = $"تم رفض إيصال الدفع للحجز #{reservation.TrackingCode} ({reservation.CustomerName}) على ملعب {reservation.Court?.Name}. السبب: {request.Reason}",
             Category = "Payment",
             Timestamp = DateTimeOffset.UtcNow
+        });
+
+        db.AppNotifications.Add(new AppNotification
+        {
+            RecipientUserId = reservation.CustomerId,
+            RecipientSessionId = reservation.CustomerSessionId,
+            Type = "PAYMENT_REJECTED",
+            Title = "Payment Rejected",
+            Body = $"Your payment for {reservation.Court?.Name ?? "the court"} on {reservation.Date} ({reservation.FromHour}:00–{reservation.ToHour + 1}:00) was rejected. Reason: {request.Reason}",
+            ReferenceId = reservation.Id.ToString(),
+            CreatedAtUtc = DateTimeOffset.UtcNow
         });
 
         await db.SaveChangesAsync();
