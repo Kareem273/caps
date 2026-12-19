@@ -1232,7 +1232,7 @@ function GlassModal({
         </div>
         {children}
       </div>
-    </button>
+    </div>
   );
 }
 
