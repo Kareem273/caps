@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
   CalendarClock,
   CalendarDays,
-  LogOut,
   Moon,
   Play,
   Plus,
@@ -17,12 +15,24 @@ import {
   Upload,
   Users,
   Video,
-  X,
 } from 'lucide-react';
+import { CompanyNavigation, type CompanyTab } from './components/CompanyNavigation';
+import { GlassModal } from './components/GlassModal';
 import { YallaMatchLogo } from './components/yalla-logo';
 import { clearSession, companyGet, companyLogin, companySend, getRole, getToken } from './lib/company-api';
 
-type Tab = 'analytics' | 'courts' | 'videos' | 'tournaments' | 'notifications' | 'templates' | 'referees' | 'staff';
+type Tab = CompanyTab;
+
+const NAV_ITEMS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'courts', label: 'All Courts', icon: CalendarDays },
+  { id: 'videos', label: 'Videos & YouTube', icon: Video },
+  { id: 'tournaments', label: 'Tournaments', icon: Trophy },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'templates', label: 'Open Matches', icon: CalendarClock, adminOnly: true },
+  { id: 'referees', label: 'Referees', icon: ShieldCheck, adminOnly: true },
+  { id: 'staff', label: 'Staff', icon: Users, adminOnly: true },
+];
 
 const SPARKLINE_PATHS = [
   'M2 18 C 12 18, 16 10, 26 12 C 35 14, 41 6, 51 8 C 56 9, 60 5, 62 3',
@@ -164,6 +174,16 @@ export const App: React.FC = () => {
     if (token) void loadData();
   }, [token]);
 
+  const visibleTabs = useMemo(
+    () => NAV_ITEMS.filter((n) => !n.adminOnly || role === 'SuperAdmin'),
+    [role],
+  );
+  const handleSelectTab = useCallback((next: Tab) => setTab(next), []);
+  const handleLogout = useCallback(() => {
+    clearSession();
+    setToken(null);
+  }, []);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoggingIn(true);
@@ -279,86 +299,19 @@ export const App: React.FC = () => {
     );
   }
 
-  const reduceMotion = useReducedMotion();
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const mobileDockRef = React.useRef<HTMLElement | null>(null);
-  const navItems: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'courts', label: 'All Courts', icon: CalendarDays },
-    { id: 'videos', label: 'Videos & YouTube', icon: Video },
-    { id: 'tournaments', label: 'Tournaments', icon: Trophy },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'templates', label: 'Open Matches', icon: CalendarClock, adminOnly: true },
-    { id: 'referees', label: 'Referees', icon: ShieldCheck, adminOnly: true },
-    { id: 'staff', label: 'Staff', icon: Users, adminOnly: true },
-  ];
-
-  const visibleTabs = navItems.filter((n) => !n.adminOnly || role === 'SuperAdmin');
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const adminEmail = localStorage.getItem('ym-company-email') || 'Company';
   const avatarInitial = adminEmail.trim().charAt(0).toUpperCase() || 'Y';
 
   return (
     <div className="liquid-dashboard-shell flex h-screen overflow-hidden bg-background">
-      {/* Desktop Floating Rounded Liquid Glass Sidebar Rail */}
-      <aside
-        aria-label="Desktop navigation sidebar"
-        className="hidden md:flex flex-col w-60 md:m-3.5 md:mr-0 md:h-[calc(100vh-1.75rem)] md:rounded-[22px] liquid-sidebar-adaptive text-sidebar-foreground z-30 overflow-hidden shrink-0 transition-colors duration-200"
-      >
-        <div className="flex h-16 items-center px-5 pt-2">
-          <YallaMatchLogo size="md" wordmarkClassName="text-[14px] tracking-[0.07em]" />
-        </div>
-
-        <div className="flex-1 overflow-y-auto py-3 px-3">
-          <nav className="space-y-1.5" role="navigation">
-            {visibleTabs.map((item) => {
-              const Icon = item.icon;
-              const isActive = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`group relative w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all duration-200 outline-none cursor-pointer ${
-                    isActive
-                      ? 'nav-link-active text-foreground dark:text-white font-semibold'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="company-desktop-active-pill"
-                      className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
-                      transition={
-                        reduceMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 }
-                      }
-                    />
-                  )}
-                  <Icon className={`relative z-10 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
-                  <span className="relative z-10 text-sm truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-3.5 border-t border-border/60 dark:border-white/[0.08] space-y-2.5">
-          <div className="px-2 text-xs text-muted-foreground truncate">Yalla Match HQ</div>
-          <button
-            type="button"
-            onClick={() => {
-              clearSession();
-              setToken(null);
-            }}
-            className="w-full flex items-center justify-center gap-2 rounded-full border border-border/60 dark:border-white/10 bg-card/40 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign Out
-          </button>
-        </div>
-      </aside>
+      <CompanyNavigation
+        navItems={visibleTabs}
+        activeTab={tab}
+        role={role}
+        onSelectTab={handleSelectTab}
+        onLogout={handleLogout}
+      />
 
       {/* Main Content */}
       <main className="liquid-main-surface flex-1 overflow-y-auto relative pb-24 md:pb-10">
@@ -429,7 +382,7 @@ export const App: React.FC = () => {
                 <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
               </div>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5">
                 <h2 className="text-base font-semibold mb-3">Court Occupancy & Revenue</h2>
                 <div className="space-y-2">
                   {(analytics?.courts ?? []).map((c: any) => (
@@ -449,7 +402,7 @@ export const App: React.FC = () => {
                 <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
                 <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
               </div>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 {courts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No courts loaded yet.</p>
                 ) : (
@@ -481,7 +434,7 @@ export const App: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!matchId || !videoTitle || !videoFile) return;
@@ -506,7 +459,7 @@ export const App: React.FC = () => {
                   <Upload className="h-4 w-4" /> Queue Upload
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 <h2 className="text-base font-semibold mb-2">Upload Jobs</h2>
                 {jobs.map((j) => (
                   <button
@@ -530,7 +483,7 @@ export const App: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/tournaments/company', 'POST', {
@@ -560,7 +513,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Create Tournament
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 {tournaments.map((t) => (
                   <button
                     key={t.id}
@@ -584,7 +537,7 @@ export const App: React.FC = () => {
               </div>
 
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-4"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-4"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
@@ -701,7 +654,7 @@ export const App: React.FC = () => {
                 </div>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-3">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-3">
                 <h2 className="text-base font-semibold">Active Open Matches ({openMatches.length})</h2>
                 {openMatches.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No open matches yet. Waiting for Football court owners to approve Open Play.</p>
@@ -787,7 +740,7 @@ export const App: React.FC = () => {
           {tab === 'referees' && (
             <div className="space-y-4">
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 flex flex-wrap gap-3"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/referees', 'POST', { fullName: refName, email: refEmail, password: 'Ref@12345', area: refArea });
@@ -804,7 +757,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Referee
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 {referees.map((r) => (
                   <button
                     key={r.userId}
@@ -823,7 +776,7 @@ export const App: React.FC = () => {
           {tab === 'staff' && (
             <div className="space-y-4">
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 flex flex-wrap gap-3"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/company-dashboard/staff', 'POST', { fullName: staffName, email: staffEmail, password: 'Staff@12345' });
@@ -839,7 +792,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Staff
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 {staff.map((s) => (
                   <div key={s.userId} className="flex items-center justify-between rounded-xl border border-border/50 px-4 py-2.5 text-sm">
                     <span>{s.email}</span>
@@ -853,7 +806,7 @@ export const App: React.FC = () => {
           {tab === 'notifications' && (
             <div className="space-y-5">
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const res = await companySend<any>('/company-dashboard/notifications/broadcast', 'POST', {
@@ -908,7 +861,7 @@ export const App: React.FC = () => {
                 </button>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
                 <h2 className="text-base font-semibold">Recent Notifications ({recentNotifications.length})</h2>
                 {recentNotifications.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No notifications sent yet.</p>
@@ -1290,102 +1243,11 @@ export const App: React.FC = () => {
           )}
         </GlassModal>
       )}
-
-      {/* Mobile Floating Liquid Glass Bottom Navigation Bar */}
-      <nav
-        ref={mobileDockRef}
-        aria-label="Mobile floating navigation bar"
-        onPointerDown={(e) => {
-          setIsScrubbing(true);
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        }}
-        onPointerUp={() => setIsScrubbing(false)}
-        onPointerCancel={() => setIsScrubbing(false)}
-        className={`md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-md rounded-full p-1.5 liquid-mobile-dock flex items-center justify-between transition-transform duration-200 ${
-          isScrubbing ? 'scale-[1.022]' : 'scale-100'
-        }`}
-      >
-        {visibleTabs.map((item) => {
-          const Icon = item.icon;
-          const isActive = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              aria-label={item.label}
-              title={item.label}
-              className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 outline-none cursor-pointer ${
-                isActive
-                  ? 'nav-link-active text-foreground dark:text-white'
-                  : 'text-foreground/65 dark:text-white/65 hover:text-foreground'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="company-mobile-active-pill"
-                  animate={reduceMotion ? undefined : { scale: isScrubbing ? [1.08, 1.06] : 1 }}
-                  className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : {
-                          layout: { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 },
-                          scale: { type: 'spring', stiffness: 300, damping: 20 },
-                        }
-                  }
-                />
-              )}
-              <Icon className={`relative z-10 h-4 w-4 ${isActive ? 'text-emerald-500' : ''}`} />
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 };
 
-function GlassModal({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl rounded-3xl border border-emerald-500/35 bg-card/95 backdrop-blur-xl p-6 shadow-2xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold tracking-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 hover:bg-accent/50 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
+const StatCard = React.memo(function StatCard({
   title,
   value,
   icon,
@@ -1402,7 +1264,7 @@ function StatCard({
     <button
       type="button"
       onClick={onClick}
-      className="w-full text-left rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors cursor-pointer"
+      className="w-full text-left rounded-2xl border border-border/70 bg-card/90 p-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors cursor-pointer"
     >
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
@@ -1419,4 +1281,4 @@ function StatCard({
       </div>
     </button>
   );
-}
+});

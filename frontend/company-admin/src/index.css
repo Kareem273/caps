@@ -581,11 +581,9 @@ html.dark .liquid-mobile-dock {
 }
 
 .liquid-glass-card {
-  background: linear-gradient(135deg, rgba(255,255,255,.74), rgba(244,255,249,.52)) !important;
+  background: linear-gradient(135deg, rgba(255,255,255,.88), rgba(244,255,249,.76)) !important;
   border-color: rgba(153, 210, 174, .38) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 16px 38px rgba(21, 89, 49, .08) !important;
-  backdrop-filter: blur(14px) saturate(125%);
-  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 10px 24px rgba(21, 89, 49, .06) !important;
 }
 
 /* ==========================================================================
@@ -748,20 +746,16 @@ html.dark .liquid-mobile-dock {
 }
 
 .dark .liquid-glass-card {
-  background: linear-gradient(145deg, rgba(18, 32, 23, 0.72), rgba(10, 18, 13, 0.78)) !important;
+  background: linear-gradient(145deg, rgba(18, 32, 23, 0.88), rgba(10, 18, 13, 0.92)) !important;
   border-color: rgba(255, 255, 255, 0.09) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 16px 38px -10px rgba(0, 0, 0, 0.65) !important;
-  backdrop-filter: blur(22px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 26px -10px rgba(0, 0, 0, 0.55) !important;
 }
 
 /* Full light-mode Liquid Glass support for [data-slot="card"] */
 html:not(.dark) [data-slot="card"] {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(244, 250, 246, 0.72)) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(244, 250, 246, 0.86)) !important;
   border-color: rgba(15, 92, 51, 0.10) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 30px -10px rgba(16, 72, 39, 0.10) !important;
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 10px 24px -10px rgba(16, 72, 39, 0.08) !important;
 }
 
 html:not(.dark) .liquid-sidebar-adaptive {
