@@ -30,11 +30,7 @@ public sealed class AdminController(
             return Forbid();
         }
 
-        var query = db.RefundRecords
-            .AsNoTracking()
-            .Include(r => r.Reservation)
-                .ThenInclude(r => r.Court)
-            .AsQueryable();
+        var query = db.RefundRecords.AsNoTracking();
 
         if (accessible is not null)
         {
@@ -43,9 +39,21 @@ public sealed class AdminController(
 
         var refunds = await query
             .OrderByDescending(r => r.RefundedAtUtc)
+            .Select(r => new RefundDto(
+                r.Id,
+                r.ReservationId,
+                r.Reservation.Court != null ? r.Reservation.Court.Name : null,
+                r.Reservation.CustomerName,
+                r.Reservation.CustomerPhone,
+                r.Reservation.Date,
+                r.Reservation.FromHour,
+                r.Reservation.ToHour,
+                r.Amount,
+                r.Reason,
+                r.RefundedAtUtc))
             .ToListAsync();
 
-        return Ok(refunds.Select(r => r.ToDto()));
+        return Ok(refunds);
     }
 
     [HttpGet("reservations/{id:guid}/payment-screenshot")]

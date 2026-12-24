@@ -44,12 +44,7 @@ public sealed class DashboardController(YallaMatchDbContext db, IVenueAuthorizat
 
         var today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
 
-        var reservationsQuery = db.Reservations
-            .AsNoTracking()
-            .Include(r => r.Court)
-            .Include(r => r.PaymentConfirmation)
-            .AsQueryable();
-
+        var reservationsQuery = db.Reservations.AsNoTracking();
         var courtsQuery = db.Courts.AsNoTracking().Where(c => c.IsActive);
         var blocksQuery = db.CourtSlotBlocks.AsNoTracking().Where(b => string.Compare(b.Date, today) >= 0);
 
@@ -60,7 +55,31 @@ public sealed class DashboardController(YallaMatchDbContext db, IVenueAuthorizat
             blocksQuery = blocksQuery.Where(b => accessible.Contains(b.CourtId));
         }
 
-        var reservations = await reservationsQuery.OrderByDescending(r => r.CreatedAtUtc).ToListAsync();
+        var reservations = await reservationsQuery
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .Select(r => new ReservationDto(
+                r.Id,
+                r.CourtId,
+                r.Court != null ? r.Court.Name : null,
+                r.Court != null ? r.Court.PaymentPhone : null,
+                r.CustomerSessionId,
+                r.CustomerName,
+                r.CustomerPhone,
+                r.Date,
+                r.FromHour,
+                r.ToHour,
+                r.Price,
+                r.Source.ToString(),
+                r.Status.ToString(),
+                r.PaymentStatus.ToString(),
+                r.QrToken,
+                r.TrackingCode,
+                r.PaymentConfirmation != null ? $"/api/admin/reservations/{r.Id}/payment-screenshot" : null,
+                r.CreatedAtUtc,
+                r.RejectionReason,
+                r.IsRecorded))
+            .ToListAsync();
+
         var courts = await courtsQuery
             .OrderBy(c => c.Name)
             .Select(c => new
@@ -80,27 +99,36 @@ public sealed class DashboardController(YallaMatchDbContext db, IVenueAuthorizat
         List<RefundDto> refunds = [];
         if (canSeeFinancials)
         {
-            var refundsQuery = db.RefundRecords
-                .AsNoTracking()
-                .Include(r => r.Reservation)
-                    .ThenInclude(r => r.Court)
-                .AsQueryable();
+            var refundsQuery = db.RefundRecords.AsNoTracking();
             if (financialCourtIds is not null)
             {
                 refundsQuery = refundsQuery.Where(r => financialCourtIds.Contains(r.Reservation.CourtId));
             }
-            var refundList = await refundsQuery.OrderByDescending(r => r.RefundedAtUtc).ToListAsync();
-            refunds = refundList.Select(r => r.ToDto()).ToList();
+            refunds = await refundsQuery
+                .OrderByDescending(r => r.RefundedAtUtc)
+                .Select(r => new RefundDto(
+                    r.Id,
+                    r.ReservationId,
+                    r.Reservation.Court != null ? r.Reservation.Court.Name : null,
+                    r.Reservation.CustomerName,
+                    r.Reservation.CustomerPhone,
+                    r.Reservation.Date,
+                    r.Reservation.FromHour,
+                    r.Reservation.ToHour,
+                    r.Amount,
+                    r.Reason,
+                    r.RefundedAtUtc))
+                .ToListAsync();
         }
 
         var blockedSlots = await blocksQuery.SumAsync(b => (int?)(b.ToHour - b.FromHour + 1)) ?? 0;
         var pendingRefundRequestsCount = canSeeFinancials
-            ? reservations.Count(r => r.PaymentStatus == PaymentStatus.RefundRequested)
+            ? reservations.Count(r => r.PaymentStatus == nameof(PaymentStatus.RefundRequested))
             : 0;
 
         return Ok(new
         {
-            reservations = reservations.Select(r => r.ToDto()),
+            reservations,
             courts,
             refunds,
             summary = new
