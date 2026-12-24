@@ -44,8 +44,14 @@ class YallaSquircleLogo extends StatelessWidget {
               ]
             : null,
       ),
-      child: CustomPaint(
-        painter: _OfficialYallaLogoPainter(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: Image.asset(
+          'assets/images/logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
       ),
     );
   }
