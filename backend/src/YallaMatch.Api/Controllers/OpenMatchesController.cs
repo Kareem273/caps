@@ -627,7 +627,9 @@ public sealed class OpenMatchesController(
                 t.ToHour,
                 t.MaxPlayers,
                 t.PerPlayerPrice,
-                t.DaysAhead
+                t.DaysAhead,
+                t.IsRecorded,
+                t.DaysOfWeekCsv
             })
             .ToListAsync(ct);
 
@@ -637,8 +639,11 @@ public sealed class OpenMatchesController(
     public sealed record OwnerToggleOpenPlayDto(
         bool IsEnabled,
         int? FromHour = null,
+        int? ToHour = null,
         int? MaxPlayers = null,
-        decimal? PerPlayerPrice = null);
+        decimal? PerPlayerPrice = null,
+        bool? IsRecorded = null,
+        string? DaysOfWeekCsv = null);
 
     [HttpPut("owner-templates/{courtId:guid}/toggle")]
     [Authorize]
@@ -668,6 +673,7 @@ public sealed class OpenMatchesController(
         if (tpl is null)
         {
             var fromHour = Math.Clamp(req.FromHour ?? 20, 0, 22);
+            var toHour = Math.Clamp(Math.Max(fromHour, req.ToHour ?? fromHour + 1), fromHour, 23);
             tpl = new OpenMatchTemplate
             {
                 Id = Guid.NewGuid(),
@@ -675,10 +681,12 @@ public sealed class OpenMatchesController(
                 VenueId = court.VenueId,
                 IsEnabled = req.IsEnabled,
                 FromHour = fromHour,
-                ToHour = fromHour + 1,
+                ToHour = toHour,
                 MaxPlayers = req.MaxPlayers ?? 10,
                 PerPlayerPrice = req.PerPlayerPrice ?? defaultPrice,
                 DaysAhead = 7,
+                IsRecorded = req.IsRecorded ?? false,
+                DaysOfWeekCsv = string.IsNullOrWhiteSpace(req.DaysOfWeekCsv) ? "0,1,2,3,4,5,6" : req.DaysOfWeekCsv.Trim(),
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             };
             db.OpenMatchTemplates.Add(tpl);
@@ -689,10 +697,19 @@ public sealed class OpenMatchesController(
             if (req.FromHour.HasValue)
             {
                 tpl.FromHour = Math.Clamp(req.FromHour.Value, 0, 22);
-                tpl.ToHour = tpl.FromHour + 1;
+            }
+            if (req.ToHour.HasValue)
+            {
+                tpl.ToHour = Math.Clamp(Math.Max(tpl.FromHour, req.ToHour.Value), tpl.FromHour, 23);
+            }
+            else if (req.FromHour.HasValue && tpl.ToHour < tpl.FromHour)
+            {
+                tpl.ToHour = Math.Clamp(tpl.FromHour + 1, tpl.FromHour, 23);
             }
             if (req.MaxPlayers.HasValue) tpl.MaxPlayers = req.MaxPlayers.Value;
             if (req.PerPlayerPrice.HasValue) tpl.PerPlayerPrice = req.PerPlayerPrice.Value;
+            if (req.IsRecorded.HasValue) tpl.IsRecorded = req.IsRecorded.Value;
+            if (!string.IsNullOrWhiteSpace(req.DaysOfWeekCsv)) tpl.DaysOfWeekCsv = req.DaysOfWeekCsv.Trim();
             tpl.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
 
@@ -710,8 +727,11 @@ public sealed class OpenMatchesController(
             courtId = tpl.CourtId,
             isEnabled = tpl.IsEnabled,
             fromHour = tpl.FromHour,
+            toHour = tpl.ToHour,
             maxPlayers = tpl.MaxPlayers,
             perPlayerPrice = tpl.PerPlayerPrice,
+            isRecorded = tpl.IsRecorded,
+            daysOfWeekCsv = tpl.DaysOfWeekCsv,
             autoCreatedMatches = created
         });
     }
