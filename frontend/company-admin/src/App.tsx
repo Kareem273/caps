@@ -113,15 +113,6 @@ export const App: React.FC = () => {
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
 
-  const [tplCourtId, setTplCourtId] = useState('');
-  const [tplFromHour, setTplFromHour] = useState(20);
-  const [tplToHour, setTplToHour] = useState(21);
-  const [tplMaxPlayers, setTplMaxPlayers] = useState(10);
-  const [tplIsRecorded, setTplIsRecorded] = useState(false);
-  const [tplLadiesOnly, setTplLadiesOnly] = useState(false);
-  const [tplDays, setTplDays] = useState<string[]>(['0', '1', '2', '3', '4', '5', '6']);
-  const [tplPrice, setTplPrice] = useState(65);
-
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     localStorage.setItem('ym-company-theme', dark ? 'dark' : 'light');
@@ -162,7 +153,6 @@ export const App: React.FC = () => {
     if (courtsRes.status === 'fulfilled') {
       setCourts(courtsRes.value);
       if (!tCourtId && courtsRes.value.length > 0) setTCourtId(courtsRes.value[0].id);
-      if (!tplCourtId && courtsRes.value.length > 0) setTplCourtId(courtsRes.value[0].id);
     }
     if (notifRes.status === 'fulfilled') setRecentNotifications(notifRes.value.items ?? []);
     if (refereesRes.status === 'fulfilled') setReferees(refereesRes.value);
@@ -771,7 +761,7 @@ export const App: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
-                  <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
+                  <p className="text-sm text-muted-foreground">Manage Open Play matches created by court owners — toggle Ladies Only (بنات فقط) vs Mixed (للجميع), inspect players/referees, or cancel &amp; refund.</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -802,169 +792,6 @@ export const App: React.FC = () => {
                   </button>
                 </div>
               </div>
-
-              <form
-                data-slot="card" className="rounded-[20px] border p-5 space-y-4"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
-                  if (!targetCourtId) return;
-                  const fromH = Math.max(0, Math.min(22, Number(tplFromHour)));
-                  const toH = Math.max(fromH, Math.min(23, Number(tplToHour)));
-                  const daysCsv = tplDays.length > 0 ? tplDays.join(',') : '0,1,2,3,4,5,6';
-                  await companySend(`/open-matches/templates/${targetCourtId}`, 'PUT', {
-                    isEnabled: true,
-                    fromHour: fromH,
-                    toHour: toH,
-                    maxPlayers: Number(tplMaxPlayers) || 10,
-                    perPlayerPrice: Number(tplPrice) || 65,
-                    daysAhead: 7,
-                    isRecorded: tplIsRecorded,
-                    isLadiesOnly: tplLadiesOnly,
-                    daysOfWeekCsv: daysCsv,
-                  });
-                  setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00, ${tplDays.length === 7 ? 'All Days' : `${tplDays.length} day(s)`}, ${tplIsRecorded ? 'Recording Allowed' : 'Not Recorded'}).`);
-                  await refreshOpenMatches();
-                }}
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-                  <select
-                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
-                    value={tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || ''}
-                    onChange={(e) => setTplCourtId(e.target.value)}
-                  >
-                    {courts.filter((c) => c.sportType === 'Football').map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                  <input
-                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
-                    type="number"
-                    min={0}
-                    max={22}
-                    value={tplFromHour}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setTplFromHour(val);
-                      if (tplToHour <= val) setTplToHour(Math.min(23, val + 1));
-                    }}
-                    placeholder="From Hour (0-22)"
-                  />
-                  <input
-                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
-                    type="number"
-                    min={tplFromHour + 1}
-                    max={23}
-                    value={tplToHour}
-                    onChange={(e) => setTplToHour(Number(e.target.value))}
-                    placeholder="Last Slot Hour (e.g. 21 = ends 22:00)"
-                  />
-                  <input
-                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
-                    type="number"
-                    min={4}
-                    max={24}
-                    value={tplMaxPlayers}
-                    onChange={(e) => setTplMaxPlayers(Number(e.target.value))}
-                    placeholder="Max Players"
-                  />
-                  <input
-                    className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
-                    type="number"
-                    min={10}
-                    value={tplPrice}
-                    onChange={(e) => setTplPrice(Number(e.target.value))}
-                    placeholder="Price / Player (EGP)"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {Array.from(
-                      { length: Math.max(1, Math.min(23, tplToHour) - Math.max(0, tplFromHour) + 1) },
-                      (_, idx) => {
-                        const h = Math.max(0, tplFromHour) + idx;
-                        if (h > 23) return null;
-                        const rec = tplIsRecorded && idx % 2 === 1;
-                        return (
-                          <span
-                            key={h}
-                            className={`rounded-full px-2.5 py-1 font-medium ${
-                              rec
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-muted dark:bg-white/10 text-muted-foreground'
-                            }`}
-                          >
-                            {h}:00–{h + 1}:00 • {rec ? 'Recorded' : 'Not Recorded'}
-                          </span>
-                        );
-                      }
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { id: '0', label: 'Sun' },
-                      { id: '1', label: 'Mon' },
-                      { id: '2', label: 'Tue' },
-                      { id: '3', label: 'Wed' },
-                      { id: '4', label: 'Thu' },
-                      { id: '5', label: 'Fri' },
-                      { id: '6', label: 'Sat' },
-                    ].map((d) => {
-                      const active = tplDays.includes(d.id);
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() =>
-                            setTplDays((prev) =>
-                              prev.includes(d.id)
-                                ? prev.length > 1 ? prev.filter((x) => x !== d.id) : prev
-                                : [...prev, d.id].sort((a, b) => Number(a) - Number(b)),
-                            )
-                          }
-                          className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
-                            active
-                              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                              : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
-                          {d.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTplIsRecorded((v) => !v)}
-                      className={`rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-                        tplIsRecorded
-                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                          : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {tplIsRecorded ? 'Recording Allowed ✓' : 'No Recording'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTplLadiesOnly((v) => !v)}
-                      className={`rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-                        tplLadiesOnly
-                          ? 'border-pink-500/50 bg-pink-500/15 text-pink-600 dark:text-pink-400'
-                          : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {tplLadiesOnly ? 'Ladies Only (بنات فقط) ✓' : 'Mixed (للجميع)'}
-                    </button>
-                    <button
-                      type="submit"
-                      className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-4 py-2 text-sm flex items-center gap-2 cursor-pointer"
-                    >
-                      <Plus className="h-4 w-4" /> Save & Generate Open Play
-                    </button>
-                  </div>
-                </div>
-              </form>
 
               <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
                 <h2 className="text-base font-semibold">Active Open Matches ({openMatches.length})</h2>
@@ -1354,13 +1181,12 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setTplCourtId(selectedCourt.id);
                   setSelectedCourt(null);
                   setTab('templates');
                 }}
                 className="rounded-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Configure 7-Day Open Match
+                View Open Matches
               </button>
             )}
             <button

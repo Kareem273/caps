@@ -78,6 +78,15 @@ export default function Courts() {
   const [opRecorded, setOpRecorded] = useState(false);
   const [opDays, setOpDays] = useState<string[]>(['0', '1', '2', '3', '4', '5', '6']);
   const [savingOpenPlay, setSavingOpenPlay] = useState(false);
+  const [genCourtId, setGenCourtId] = useState('');
+  const [genFromHour, setGenFromHour] = useState(20);
+  const [genToHour, setGenToHour] = useState(21);
+  const [genMaxPlayers, setGenMaxPlayers] = useState(10);
+  const [genPrice, setGenPrice] = useState(65);
+  const [genRecorded, setGenRecorded] = useState(false);
+  const [genDays, setGenDays] = useState<string[]>(['0', '1', '2', '3', '4', '5', '6']);
+  const [genSaving, setGenSaving] = useState(false);
+  const [opNotice, setOpNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -99,6 +108,8 @@ export default function Courts() {
     ])
       .then(([courtData, reservationData, tplData]) => {
         setCourts(courtData);
+        const firstFootball = courtData.find(c => normalizeSport(c.sportType) === 'Football');
+        if (firstFootball && !genCourtId) setGenCourtId(firstFootball.id);
         setReservations(reservationData);
         const map: Record<string, OwnerOpenPlayConfig> = {};
         for (const t of tplData || []) {
@@ -298,6 +309,181 @@ export default function Courts() {
       </div>
     </div>
     {error && <p className="text-sm text-rose-500">{error}</p>}
+    {opNotice && <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">{opNotice}</p>}
+    {(() => {
+      const footballCourts = courts.filter(c => normalizeSport(c.sportType) === 'Football');
+      if (footballCourts.length === 0) return null;
+      const targetCourtId = genCourtId || footballCourts[0].id;
+      return (
+        <Card className="p-5">
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!targetCourtId) return;
+              const fromH = Math.max(0, Math.min(22, Number(genFromHour)));
+              const toH = Math.max(fromH, Math.min(23, Number(genToHour)));
+              const daysCsv = genDays.length > 0 ? genDays.join(',') : '0,1,2,3,4,5,6';
+              setGenSaving(true);
+              setError('');
+              setOpNotice('');
+              try {
+                const res = await apiAdmin<{ autoCreatedMatches?: number }>(
+                  `/open-matches/owner-templates/${targetCourtId}/toggle`,
+                  'PUT',
+                  {
+                    isEnabled: true,
+                    fromHour: fromH,
+                    toHour: toH,
+                    maxPlayers: Number(genMaxPlayers) || 10,
+                    perPlayerPrice: Number(genPrice) || 65,
+                    isRecorded: genRecorded,
+                    daysOfWeekCsv: daysCsv,
+                  },
+                );
+                setOpenPlayByCourt(curr => ({
+                  ...curr,
+                  [targetCourtId]: {
+                    courtId: targetCourtId,
+                    isEnabled: true,
+                    fromHour: fromH,
+                    toHour: toH,
+                    isRecorded: genRecorded,
+                    daysOfWeekCsv: daysCsv,
+                  },
+                }));
+                setOpNotice(
+                  `Open Play schedule saved (${fromH}:00–${toH + 1}:00, ${genDays.length === 7 ? 'All Days' : `${genDays.length} day(s)`}, ${genRecorded ? 'Recording Allowed' : 'Not Recorded'}) — created ${res?.autoCreatedMatches ?? 0} match(es).`,
+                );
+              } catch {
+                setError('Could not save Open Play schedule.');
+              } finally {
+                setGenSaving(false);
+              }
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Open Play Schedule &amp; Generator</h2>
+                <p className="text-xs text-muted-foreground">حدد الملعب والمواعيد والأيام المسموحة والسماح بالتصوير</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+              <select
+                className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm"
+                value={targetCourtId}
+                onChange={(e) => setGenCourtId(e.target.value)}
+              >
+                {footballCourts.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <Input
+                type="number"
+                min={0}
+                max={22}
+                value={genFromHour}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setGenFromHour(val);
+                  if (genToHour < val) setGenToHour(val);
+                }}
+                placeholder="From Hour"
+              />
+              <Input
+                type="number"
+                min={genFromHour}
+                max={23}
+                value={genToHour}
+                onChange={(e) => setGenToHour(Number(e.target.value))}
+                placeholder="Last Slot Hour"
+              />
+              <Input
+                type="number"
+                min={4}
+                max={22}
+                value={genMaxPlayers}
+                onChange={(e) => setGenMaxPlayers(Number(e.target.value))}
+                placeholder="Max Players"
+              />
+              <Input
+                type="number"
+                min={10}
+                value={genPrice}
+                onChange={(e) => setGenPrice(Number(e.target.value))}
+                placeholder="Price / Player (EGP)"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {Array.from(
+                { length: Math.max(1, Math.min(23, genToHour) - Math.max(0, genFromHour) + 1) },
+                (_, idx) => {
+                  const h = Math.max(0, genFromHour) + idx;
+                  if (h > 23) return null;
+                  const rec = genRecorded && idx % 2 === 1;
+                  return (
+                    <span
+                      key={h}
+                      className={`rounded-full px-2.5 py-1 font-medium ${
+                        rec
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-muted dark:bg-white/10 text-muted-foreground'
+                      }`}
+                    >
+                      {h}:00–{h + 1}:00 • {rec ? 'Recorded' : 'Not Recorded'}
+                    </span>
+                  );
+                },
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {WEEK_DAYS.map((d) => {
+                  const active = genDays.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() =>
+                        setGenDays((prev) =>
+                          prev.includes(d.id)
+                            ? prev.length > 1 ? prev.filter((x) => x !== d.id) : prev
+                            : [...prev, d.id].sort((a, b) => Number(a) - Number(b)),
+                        )
+                      }
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenRecorded((v) => !v)}
+                  className={`rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                    genRecorded
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {genRecorded ? 'Recording Allowed ✓' : 'No Recording'}
+                </button>
+                <Button type="submit" disabled={genSaving} className="rounded-full gap-1.5">
+                  <Plus className="w-4 h-4" />
+                  {genSaving ? 'Saving...' : 'Save & Generate Open Play'}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Card>
+      );
+    })()}
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">{courts.map(court => {
       const count = reservations.filter(reservation => reservation.courtId === court.id).length;
       return <Card key={court.id} className="overflow-hidden flex flex-col card-hover-glow transition-all">
