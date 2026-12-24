@@ -119,6 +119,7 @@ export const App: React.FC = () => {
   const [tplMaxPlayers, setTplMaxPlayers] = useState(10);
   const [tplIsRecorded, setTplIsRecorded] = useState(false);
   const [tplLadiesOnly, setTplLadiesOnly] = useState(false);
+  const [tplDays, setTplDays] = useState<string[]>(['0', '1', '2', '3', '4', '5', '6']);
   const [tplPrice, setTplPrice] = useState(65);
 
   useEffect(() => {
@@ -809,7 +810,8 @@ export const App: React.FC = () => {
                   const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
                   if (!targetCourtId) return;
                   const fromH = Math.max(0, Math.min(22, Number(tplFromHour)));
-                  const toH = Math.max(fromH + 1, Math.min(23, Number(tplToHour)));
+                  const toH = Math.max(fromH, Math.min(23, Number(tplToHour)));
+                  const daysCsv = tplDays.length > 0 ? tplDays.join(',') : '0,1,2,3,4,5,6';
                   await companySend(`/open-matches/templates/${targetCourtId}`, 'PUT', {
                     isEnabled: true,
                     fromHour: fromH,
@@ -817,11 +819,11 @@ export const App: React.FC = () => {
                     maxPlayers: Number(tplMaxPlayers) || 10,
                     perPlayerPrice: Number(tplPrice) || 65,
                     daysAhead: 7,
-                    isRecorded: false,
+                    isRecorded: tplIsRecorded,
                     isLadiesOnly: tplLadiesOnly,
-                    daysOfWeekCsv: '0,1,2,3,4,5,6',
+                    daysOfWeekCsv: daysCsv,
                   });
-                  setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00 consecutive alternating slots).`);
+                  setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00, ${tplDays.length === 7 ? 'All Days' : `${tplDays.length} day(s)`}, ${tplIsRecorded ? 'Recording Allowed' : 'Not Recorded'}).`);
                   await refreshOpenMatches();
                 }}
               >
@@ -878,11 +880,11 @@ export const App: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     {Array.from(
-                      { length: Math.max(2, Math.min(23, tplToHour) - Math.max(0, tplFromHour) + 1) },
+                      { length: Math.max(1, Math.min(23, tplToHour) - Math.max(0, tplFromHour) + 1) },
                       (_, idx) => {
                         const h = Math.max(0, tplFromHour) + idx;
                         if (h > 23) return null;
-                        const rec = idx % 2 === 1;
+                        const rec = tplIsRecorded && idx % 2 === 1;
                         return (
                           <span
                             key={h}
@@ -898,7 +900,51 @@ export const App: React.FC = () => {
                       }
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: '0', label: 'Sun' },
+                      { id: '1', label: 'Mon' },
+                      { id: '2', label: 'Tue' },
+                      { id: '3', label: 'Wed' },
+                      { id: '4', label: 'Thu' },
+                      { id: '5', label: 'Fri' },
+                      { id: '6', label: 'Sat' },
+                    ].map((d) => {
+                      const active = tplDays.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() =>
+                            setTplDays((prev) =>
+                              prev.includes(d.id)
+                                ? prev.length > 1 ? prev.filter((x) => x !== d.id) : prev
+                                : [...prev, d.id].sort((a, b) => Number(a) - Number(b)),
+                            )
+                          }
+                          className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                              : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTplIsRecorded((v) => !v)}
+                      className={`rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                        tplIsRecorded
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {tplIsRecorded ? 'Recording Allowed ✓' : 'No Recording'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setTplLadiesOnly((v) => !v)}
