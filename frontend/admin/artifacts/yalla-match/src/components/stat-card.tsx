@@ -101,7 +101,7 @@ export function StatCard({ title, value, icon, trend, trendUp, pillText, pillTon
           </Card>
         </motion.div>
       </DialogTrigger>
-      <DialogContent className="max-w-4xl max-h-[84vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-xl max-h-[75vh] overflow-hidden flex flex-col">
         <DetailsModalBody
           title={title}
           icon={icon}
