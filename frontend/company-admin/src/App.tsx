@@ -4,6 +4,7 @@ import {
   Bell,
   CalendarClock,
   CalendarDays,
+  FileSpreadsheet,
   Moon,
   Play,
   Plus,
@@ -19,7 +20,8 @@ import {
 import { CompanyNavigation, type CompanyTab } from './components/CompanyNavigation';
 import { GlassModal } from './components/GlassModal';
 import { YallaMatchLogo } from './components/yalla-logo';
-import { clearSession, companyGet, companyLogin, companySend, getRole, getToken } from './lib/company-api';
+import { clearCompanyApiCache, clearSession, companyGet, companyLogin, companySend, getRole, getToken } from './lib/company-api';
+import { exportExcelSheet, exportExcelWorkbook } from './lib/excel-export';
 
 type Tab = CompanyTab;
 
@@ -124,10 +126,12 @@ export const App: React.FC = () => {
     localStorage.setItem('ym-company-theme', dark ? 'dark' : 'light');
   }, [dark]);
 
-  const loadData = async () => {
+  const loadData = async (forceRefresh = false) => {
     if (!getToken()) return;
+    if (forceRefresh) clearCompanyApiCache();
     setNotice(null);
     const isSuperAdmin = getRole() === 'SuperAdmin';
+    const opts = forceRefresh ? { fresh: true } : undefined;
     const [
       overviewRes,
       analyticsRes,
@@ -139,15 +143,15 @@ export const App: React.FC = () => {
       staffRes,
       openMatchesRes,
     ] = await Promise.allSettled([
-      companyGet<Record<string, number>>('/company-dashboard/overview'),
-      companyGet<any>('/staff/analytics/overview'),
-      companyGet<any[]>('/staff/videos/jobs'),
-      companyGet<any[]>('/tournaments'),
-      companyGet<any[]>('/company-dashboard/courts'),
-      companyGet<{ items: any[] }>('/company-dashboard/notifications/recent'),
-      isSuperAdmin ? companyGet<any[]>('/referees') : Promise.resolve([]),
-      isSuperAdmin ? companyGet<any[]>('/company-dashboard/staff') : Promise.resolve([]),
-      isSuperAdmin ? companyGet<any[]>('/company-dashboard/open-matches') : Promise.resolve([]),
+      companyGet<Record<string, number>>('/company-dashboard/overview', opts),
+      companyGet<any>('/staff/analytics/overview', opts),
+      companyGet<any[]>('/staff/videos/jobs', opts),
+      companyGet<any[]>('/tournaments', opts),
+      companyGet<any[]>('/company-dashboard/courts', opts),
+      companyGet<{ items: any[] }>('/company-dashboard/notifications/recent', opts),
+      isSuperAdmin ? companyGet<any[]>('/referees', opts) : Promise.resolve([]),
+      isSuperAdmin ? companyGet<any[]>('/company-dashboard/staff', opts) : Promise.resolve([]),
+      isSuperAdmin ? companyGet<any[]>('/company-dashboard/open-matches', opts) : Promise.resolve([]),
     ]);
 
     if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
@@ -166,8 +170,166 @@ export const App: React.FC = () => {
 
     const anyRejected = [overviewRes, analyticsRes, courtsRes].some((r) => r.status === 'rejected');
     if (anyRejected) {
-      setNotice('Some dashboard data failed to load. Check that the Backend API is running on http://localhost:5000 and click Refresh.');
+      setNotice('Some dashboard data failed to load. Check that the Backend API is running and click Refresh.');
     }
+  };
+
+  const refreshJobs = async () => {
+    const data = await companyGet<any[]>('/staff/videos/jobs', { fresh: true });
+    setJobs(data);
+  };
+
+  const refreshTournaments = async () => {
+    const data = await companyGet<any[]>('/tournaments', { fresh: true });
+    setTournaments(data);
+  };
+
+  const refreshOpenMatches = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/company-dashboard/open-matches', { fresh: true });
+    setOpenMatches(data);
+  };
+
+  const refreshReferees = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/referees', { fresh: true });
+    setReferees(data);
+  };
+
+  const refreshStaff = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/company-dashboard/staff', { fresh: true });
+    setStaff(data);
+  };
+
+  const refreshNotifications = async () => {
+    const data = await companyGet<{ items: any[] }>('/company-dashboard/notifications/recent', { fresh: true });
+    setRecentNotifications(data.items ?? []);
+  };
+
+  const todayStamp = new Date().toISOString().slice(0, 10);
+
+  const buildProfitSummaryRows = () => [
+    { Metric: 'Period From', Value: analytics?.fromDate ?? '-' },
+    { Metric: 'Period To', Value: analytics?.toDate ?? '-' },
+    { Metric: 'Total Revenue (30d EGP)', Value: Number(analytics?.totalRevenueEgp ?? 0) },
+    { Metric: 'Booked Hours (30d)', Value: Number(analytics?.totalBookedHours ?? 0) },
+    { Metric: 'Total Venues', Value: Number(overview?.totalVenues ?? 0) },
+    { Metric: 'Total Courts', Value: Number(overview?.totalCourts ?? courts.length) },
+    { Metric: 'Total Reservations', Value: Number(overview?.totalReservations ?? 0) },
+    { Metric: 'Active Open Matches', Value: Number(overview?.activeOpenMatches ?? openMatches.length) },
+    { Metric: 'Yalla Match Tournaments', Value: Number(overview?.yallaMatchTournaments ?? tournaments.length) },
+    { Metric: 'Registered Customers', Value: Number(overview?.totalCustomers ?? 0) },
+    { Metric: 'Active Players (30d)', Value: Number(analytics?.activePlayers ?? 0) },
+    { Metric: 'Returning Players (30d)', Value: Number(analytics?.returningPlayers ?? 0) },
+    { Metric: 'Open Match Fill Rate (%)', Value: Number(analytics?.openMatchFillRatePercent ?? 0) },
+    { Metric: 'Open Match Cancel Rate (%)', Value: Number(analytics?.openMatchCancellationRatePercent ?? 0) },
+    { Metric: 'Total Staff', Value: Number(overview?.totalStaff ?? staff.length) },
+    { Metric: 'Total Referees', Value: Number(overview?.totalReferees ?? referees.length) },
+  ];
+
+  const buildCourtsRevenueRows = () => {
+    const analyticsMap = new Map<string, any>((analytics?.courts ?? []).map((c: any) => [c.courtId, c]));
+    return courts.map((c: any) => {
+      const stat = analyticsMap.get(c.id);
+      return {
+        Court: c.name,
+        Venue: c.venueName || 'Venue',
+        Area: c.place,
+        Sport: c.sportType,
+        'Hourly Price (EGP)': Number(c.price ?? 0),
+        'Booked Hours (30d)': Number(stat?.bookedHours ?? 0),
+        'Occupancy (%)': Number(stat?.occupancyPercent ?? 0),
+        'Revenue (30d EGP)': Number(stat?.revenueEgp ?? 0),
+        Status: c.isActive ? 'Active' : 'Inactive',
+        'Payment Phone': c.paymentPhone || '-',
+      };
+    });
+  };
+
+  const buildOpenMatchRows = () =>
+    openMatches.map((m: any) => {
+      const joined = Number(m.joinedCount ?? 0);
+      const price = Number(m.perPlayerPrice ?? 0);
+      return {
+        Date: m.date,
+        Time: `${m.fromHour}:00-${m.toHour + 1}:00`,
+        Title: m.title || m.courtName,
+        Court: m.courtName,
+        Venue: m.venueName || '-',
+        'Ladies Only': m.isLadiesOnly ? 'Yes' : 'No',
+        Recorded: m.isRecorded ? 'Yes' : 'No',
+        'Players Joined': joined,
+        'Max Players': Number(m.maxPlayers ?? 0),
+        'Price Per Player (EGP)': price,
+        'Estimated Revenue (EGP)': joined * price,
+        Referee: m.referee ? `${m.referee.fullName} (${m.referee.area})` : 'Unassigned',
+        Status: m.status,
+      };
+    });
+
+  const buildTournamentRows = () =>
+    tournaments.map((t: any) => {
+      const teams = Number(t.registeredTeamsCount ?? 0);
+      const fee = Number(t.teamShareAmount ?? 0);
+      return {
+        Title: t.title,
+        Format: t.format,
+        Court: t.courtName || '-',
+        Date: t.date || '-',
+        'Registered Teams': teams,
+        'Max Teams': Number(t.maxTeams ?? 0),
+        'Team Fee (EGP)': fee,
+        'Estimated Revenue (EGP)': teams * fee,
+        Status: t.status,
+      };
+    });
+
+  const buildStaffRows = () =>
+    staff.map((s: any) => ({
+      Email: s.email,
+      Role: 'Company Staff',
+      Status: s.isActive ? 'Active' : 'Inactive',
+      'Created At': s.createdAtUtc ? String(s.createdAtUtc).slice(0, 10) : '-',
+    }));
+
+  const buildRefereeRows = () =>
+    referees.map((r: any) => ({
+      'Full Name': r.fullName,
+      Email: r.email,
+      Area: r.area,
+      Status: r.isActive === false ? 'Inactive' : 'Active',
+    }));
+
+  const buildVideoJobRows = () =>
+    jobs.map((j: any) => ({
+      Title: j.title,
+      'Match ID': j.matchId,
+      Status: j.status,
+      'YouTube URL': j.youtubeUrl || '-',
+      'Created At': j.createdAtUtc ? String(j.createdAtUtc).slice(0, 10) : '-',
+    }));
+
+  const buildNotificationRows = () =>
+    recentNotifications.map((n: any) => ({
+      Title: n.title,
+      Message: n.body,
+      Audience: n.targetRole || 'All',
+      'Created At': n.createdAtUtc ? String(n.createdAtUtc).slice(0, 16).replace('T', ' ') : '-',
+    }));
+
+  const handleExportAllWorkbook = () => {
+    exportExcelWorkbook(`YallaMatch-Company-Report-${todayStamp}.xlsx`, [
+      { name: 'Profits & Summary', rows: buildProfitSummaryRows() },
+      { name: 'Courts & Revenue', rows: buildCourtsRevenueRows() },
+      { name: 'Open Matches', rows: buildOpenMatchRows() },
+      { name: 'Tournaments', rows: buildTournamentRows() },
+      { name: 'Staff', rows: buildStaffRows() },
+      { name: 'Referees', rows: buildRefereeRows() },
+      { name: 'Video Jobs', rows: buildVideoJobRows() },
+      { name: 'Notifications', rows: buildNotificationRows() },
+    ]);
+    setNotice('Exported full multi-sheet Excel workbook (.xlsx).');
   };
 
   useEffect(() => {
@@ -338,7 +500,15 @@ export const App: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => void loadData()}
+                onClick={handleExportAllWorkbook}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Export All Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => void loadData(true)}
                 className="flex h-9 items-center gap-1.5 rounded-full border border-border/60 dark:border-white/10 bg-card/60 px-3 text-xs font-medium hover:bg-accent/50 transition-colors cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -371,15 +541,34 @@ export const App: React.FC = () => {
 
           {tab === 'analytics' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Company Analytics & Overview</h1>
-                <p className="text-sm text-muted-foreground">Live platform KPIs across venues, open matches, and player retention</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Company Analytics & Profits</h1>
+                  <p className="text-sm text-muted-foreground">Live platform KPIs across venues, revenue, players, and team operations</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelWorkbook(`YallaMatch-Profits-Analytics-${todayStamp}.xlsx`, [
+                      { name: 'Profits & Summary', rows: buildProfitSummaryRows() },
+                      { name: 'Courts & Revenue', rows: buildCourtsRevenueRows() },
+                    ]);
+                    setNotice('Exported Profits & Analytics Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Profits Excel
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? 0}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
+                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? courts.length}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
                 <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Utilization" onClick={() => setSelectedKpi('hours')} />
-                <StatCard title="Total Revenue" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
+                <StatCard title="Total Revenue (30d)" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
                 <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
+                <StatCard title="Registered Players" value={`${overview?.totalCustomers ?? 0}`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.returningPlayers ?? 0} returning`} />
+                <StatCard title="Total Reservations" value={`${overview?.totalReservations ?? 0}`} icon={<CalendarDays className="h-4 w-4 text-emerald-500" />} pill={`${overview?.activeOpenMatches ?? openMatches.length} open`} />
+                <StatCard title="Company Team" value={`${overview?.totalStaff ?? staff.length} Staff`} icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />} pill={`${overview?.totalReferees ?? referees.length} Referees`} />
+                <StatCard title="Tournaments & Cancel" value={`${overview?.yallaMatchTournaments ?? tournaments.length} Cups`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.openMatchCancellationRatePercent ?? 0}% cancel`} />
               </div>
 
               <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
@@ -413,9 +602,21 @@ export const App: React.FC = () => {
 
           {tab === 'courts' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
-                <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
+                  <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Courts-${todayStamp}.xlsx`, 'Courts & Revenue', buildCourtsRevenueRows());
+                    setNotice('Exported Courts & Revenue Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Courts Excel
+                </button>
               </div>
               <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {courts.length === 0 ? (
@@ -444,9 +645,21 @@ export const App: React.FC = () => {
 
           {tab === 'videos' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Match Videos & YouTube Queue</h1>
-                <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Match Videos & YouTube Queue</h1>
+                  <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Video-Jobs-${todayStamp}.xlsx`, 'Video Jobs', buildVideoJobRows());
+                    setNotice('Exported Video Jobs Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Videos Excel
+                </button>
               </div>
               <form
                 data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
@@ -464,7 +677,7 @@ export const App: React.FC = () => {
                   });
                   setNotice('Video queued for background YouTube upload.');
                   setVideoTitle('');
-                  await loadData();
+                  await refreshJobs();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Match ID (UUID)" value={matchId} onChange={(e) => setMatchId(e.target.value)} />
@@ -493,9 +706,21 @@ export const App: React.FC = () => {
 
           {tab === 'tournaments' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Yalla Match Tournaments</h1>
-                <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Yalla Match Tournaments</h1>
+                  <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Tournaments-${todayStamp}.xlsx`, 'Tournaments', buildTournamentRows());
+                    setNotice('Exported Tournaments Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Tournaments Excel
+                </button>
               </div>
               <form
                 data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
@@ -513,7 +738,7 @@ export const App: React.FC = () => {
                   });
                   setNotice('Yalla Match tournament created.');
                   setTTitle('');
-                  await loadData();
+                  await refreshTournaments();
                 }}
               >
                 <select className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" value={tCourtId} onChange={(e) => setTCourtId(e.target.value)}>
@@ -546,9 +771,21 @@ export const App: React.FC = () => {
 
           {tab === 'templates' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
-                <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
+                  <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Open-Matches-${todayStamp}.xlsx`, 'Open Matches', buildOpenMatchRows());
+                    setNotice('Exported Open Matches Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Matches Excel
+                </button>
               </div>
 
               <form
@@ -571,7 +808,7 @@ export const App: React.FC = () => {
                     daysOfWeekCsv: '0,1,2,3,4,5,6',
                   });
                   setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00 consecutive alternating slots).`);
-                  await loadData();
+                  await refreshOpenMatches();
                 }}
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -710,7 +947,9 @@ export const App: React.FC = () => {
                                   ? 'Marked as Ladies Only (بنات فقط).'
                                   : 'Changed to Mixed / All players.',
                               );
-                              await loadData();
+                              setOpenMatches((prev) =>
+                                prev.map((item) => (item.id === m.id ? { ...item, isLadiesOnly: !m.isLadiesOnly } : item)),
+                              );
                             } catch (err: any) {
                               setNotice(err?.message || 'Failed to update Ladies Only status.');
                             }
@@ -737,7 +976,9 @@ export const App: React.FC = () => {
                               await companySend(`/open-matches/${m.id}/admin-cancel`, 'POST');
                               setNotice(`Cancelled open match on ${m.date} and issued refunds.`);
                               setSelectedOpenMatch(null);
-                              await loadData();
+                              setOpenMatches((prev) =>
+                                prev.map((item) => (item.id === m.id ? { ...item, status: 'Cancelled' } : item)),
+                              );
                             }}
                             className="rounded-full border border-red-500/30 bg-red-500/10 text-red-400 px-3 py-1 text-xs font-semibold cursor-pointer"
                           >
@@ -754,6 +995,22 @@ export const App: React.FC = () => {
 
           {tab === 'referees' && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Referees ({referees.length})</h1>
+                  <p className="text-sm text-muted-foreground">Manage match referees and coverage areas</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Referees-${todayStamp}.xlsx`, 'Referees', buildRefereeRows());
+                    setNotice('Exported Referees Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Referees Excel
+                </button>
+              </div>
               <form
                 data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
@@ -762,7 +1019,7 @@ export const App: React.FC = () => {
                   setRefName('');
                   setRefEmail('');
                   setNotice(`Referee added to area ${refArea}.`);
-                  await loadData();
+                  await refreshReferees();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Full Name" value={refName} onChange={(e) => setRefName(e.target.value)} />
@@ -790,6 +1047,22 @@ export const App: React.FC = () => {
 
           {tab === 'staff' && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Company Staff ({staff.length})</h1>
+                  <p className="text-sm text-muted-foreground">Manage staff accounts and operational access</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Staff-${todayStamp}.xlsx`, 'Staff', buildStaffRows());
+                    setNotice('Exported Staff Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Staff Excel
+                </button>
+              </div>
               <form
                 data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
@@ -798,7 +1071,7 @@ export const App: React.FC = () => {
                   setStaffName('');
                   setStaffEmail('');
                   setNotice('Staff account created.');
-                  await loadData();
+                  await refreshStaff();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Full Name" value={staffName} onChange={(e) => setStaffName(e.target.value)} />
@@ -820,6 +1093,22 @@ export const App: React.FC = () => {
 
           {tab === 'notifications' && (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Broadcast Notifications ({recentNotifications.length})</h1>
+                  <p className="text-sm text-muted-foreground">Send announcements to players and referees</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Notifications-${todayStamp}.xlsx`, 'Notifications', buildNotificationRows());
+                    setNotice('Exported Notifications Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Notifications Excel
+                </button>
+              </div>
               <form
                 data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
@@ -833,7 +1122,7 @@ export const App: React.FC = () => {
                   setNotifTitle('');
                   setNotifBody('');
                   setNotice(`Notification sent to ${res.sentCount} ${res.targetRole} user(s).`);
-                  await loadData();
+                  await refreshNotifications();
                 }}
               >
                 <label className="text-xs text-muted-foreground">
@@ -963,7 +1252,9 @@ export const App: React.FC = () => {
                   await companySend(`/open-matches/${selectedOpenMatch.id}/admin-cancel`, 'POST');
                   setNotice(`Cancelled open match on ${selectedOpenMatch.date} and issued refunds.`);
                   setSelectedOpenMatch(null);
-                  await loadData();
+                  setOpenMatches((prev) =>
+                    prev.map((item) => (item.id === selectedOpenMatch.id ? { ...item, status: 'Cancelled' } : item)),
+                  );
                 }}
                 className="rounded-full border border-red-500/40 bg-red-500/15 text-red-400 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
