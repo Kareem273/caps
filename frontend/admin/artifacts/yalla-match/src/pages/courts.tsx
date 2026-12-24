@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Clock, Download, MapPin, Pencil, Plus, RefreshCw, Settings2, Trash2, Users, Video } from 'lucide-react';
+import { Clock, Download, MapPin, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { apiAdmin, apiAdminForm, apiGet, apiMediaUrl, type ApiCourt, type ApiReservation } from '@/lib/yalla-api';
 import { downloadCourtsReport } from '@/lib/report-export';
 import { PageMotion } from '@/components/page-motion';
@@ -71,13 +71,6 @@ export default function Courts() {
   const [reservations, setReservations] = useState<ApiReservation[]>([]);
   const [openPlayByCourt, setOpenPlayByCourt] = useState<Record<string, OwnerOpenPlayConfig>>({});
   const [togglingCourtId, setTogglingCourtId] = useState<string | null>(null);
-  const [openPlayModalCourt, setOpenPlayModalCourt] = useState<ApiCourt | null>(null);
-  const [opEnabled, setOpEnabled] = useState(true);
-  const [opFromHour, setOpFromHour] = useState(20);
-  const [opToHour, setOpToHour] = useState(21);
-  const [opRecorded, setOpRecorded] = useState(false);
-  const [opDays, setOpDays] = useState<string[]>(['0', '1', '2', '3', '4', '5', '6']);
-  const [savingOpenPlay, setSavingOpenPlay] = useState(false);
   const [genCourtId, setGenCourtId] = useState('');
   const [genFromHour, setGenFromHour] = useState(20);
   const [genToHour, setGenToHour] = useState(21);
@@ -155,57 +148,6 @@ export default function Courts() {
       setError('Could not update Open Play approval for this court.');
     } finally {
       setTogglingCourtId(null);
-    }
-  };
-
-  const openOpenPlayDialog = (court: ApiCourt) => {
-    const cfg = openPlayByCourt[court.id];
-    setOpenPlayModalCourt(court);
-    setOpEnabled(cfg?.isEnabled ?? true);
-    setOpFromHour(cfg?.fromHour ?? 20);
-    setOpToHour(cfg?.toHour ?? 21);
-    setOpRecorded(cfg?.isRecorded ?? false);
-    const parsedDays = (cfg?.daysOfWeekCsv || '0,1,2,3,4,5,6')
-      .split(',')
-      .map(d => d.trim())
-      .filter(Boolean);
-    setOpDays(parsedDays.length > 0 ? parsedDays : ['0', '1', '2', '3', '4', '5', '6']);
-    setError('');
-  };
-
-  const saveOpenPlaySettings = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!openPlayModalCourt) return;
-    const fromHour = Math.max(0, Math.min(22, Number(opFromHour)));
-    const toHour = Math.max(fromHour, Math.min(23, Number(opToHour)));
-    const daysOfWeekCsv = opDays.length > 0 ? opDays.join(',') : '0,1,2,3,4,5,6';
-
-    setSavingOpenPlay(true);
-    setError('');
-    try {
-      await apiAdmin(`/open-matches/owner-templates/${openPlayModalCourt.id}/toggle`, 'PUT', {
-        isEnabled: opEnabled,
-        fromHour,
-        toHour,
-        daysOfWeekCsv,
-        isRecorded: opRecorded,
-      });
-      setOpenPlayByCourt(curr => ({
-        ...curr,
-        [openPlayModalCourt.id]: {
-          courtId: openPlayModalCourt.id,
-          isEnabled: opEnabled,
-          fromHour,
-          toHour,
-          isRecorded: opRecorded,
-          daysOfWeekCsv,
-        },
-      }));
-      setOpenPlayModalCourt(null);
-    } catch {
-      setError('Could not save Open Play schedule and recording settings.');
-    } finally {
-      setSavingOpenPlay(false);
     }
   };
 
@@ -542,33 +484,20 @@ export default function Courts() {
               const isEnabled = !!cfg?.isEnabled;
               return (
                 <div className="pt-2 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={isEnabled ? 'default' : 'outline'}
-                      disabled={togglingCourtId === court.id}
-                      onClick={() => void toggleOpenPlay(court)}
-                      className="flex-1 h-8 text-xs font-semibold"
-                    >
-                      {togglingCourtId === court.id
-                        ? 'Saving...'
-                        : isEnabled
-                          ? 'Open Play Approved ✓'
-                          : 'Approve Open Play'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openOpenPlayDialog(court)}
-                      className="h-8 px-2.5 text-xs font-semibold gap-1"
-                      title="Configure Open Play hours, days, and recording"
-                    >
-                      <Settings2 className="w-3.5 h-3.5" />
-                      Schedule
-                    </Button>
-                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isEnabled ? 'default' : 'outline'}
+                    disabled={togglingCourtId === court.id}
+                    onClick={() => void toggleOpenPlay(court)}
+                    className="w-full h-8 text-xs font-semibold"
+                  >
+                    {togglingCourtId === court.id
+                      ? 'Saving...'
+                      : isEnabled
+                        ? 'Open Play Approved ✓'
+                        : 'Approve Open Play'}
+                  </Button>
                   {isEnabled && cfg && (
                     <p className="text-[11px] text-muted-foreground flex items-center justify-between px-0.5">
                       <span>{cfg.fromHour}:00–{cfg.toHour + 1}:00 • {cfg.daysOfWeekCsv.split(',').length === 7 ? 'All Days' : `${cfg.daysOfWeekCsv.split(',').length} Days`}</span>
@@ -666,124 +595,6 @@ export default function Courts() {
           <div className="grid gap-2"><Label htmlFor="edit-court-phone">Payment phone</Label><Input id="edit-court-phone" value={editForm.paymentPhone} onChange={event => updateEditForm('paymentPhone', event.target.value)} placeholder="+20 10 0000 0000" /></div>
           <div className="grid gap-2"><Label htmlFor="edit-court-image">New court image (optional)</Label><Input id="edit-court-image" type="file" accept="image/*" onChange={event => setEditImage(event.target.files?.[0] || null)} /><p className="text-xs text-muted-foreground">Leave empty to keep current court image.</p></div>
           <DialogFooter className="gap-2 sm:justify-end"><Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={saving}>Cancel</Button><Button type="submit" variant="default" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-
-    {/* Open Play Schedule & Recording Dialog */}
-    <Dialog open={!!openPlayModalCourt} onOpenChange={(open) => { if (!open) setOpenPlayModalCourt(null); }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Open Play Schedule &amp; Recording</DialogTitle>
-          <DialogDescription>
-            {openPlayModalCourt ? `${openPlayModalCourt.name} — حدد المواعيد والأيام والسماح بالتصوير` : ''}
-          </DialogDescription>
-        </DialogHeader>
-        <form className="grid gap-4" onSubmit={saveOpenPlaySettings}>
-          <div className="flex items-center justify-between rounded-xl border border-border/60 px-3.5 py-2.5">
-            <div>
-              <p className="text-sm font-medium">Enable Open Play</p>
-              <p className="text-xs text-muted-foreground">Auto-create daily 1-hour slots</p>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant={opEnabled ? 'default' : 'outline'}
-              onClick={() => setOpEnabled(v => !v)}
-            >
-              {opEnabled ? 'Enabled ✓' : 'Disabled'}
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="op-from-hour">From Hour (Start)</Label>
-              <Input
-                id="op-from-hour"
-                type="number"
-                min="0"
-                max="22"
-                value={opFromHour}
-                onChange={(e) => {
-                  const nextFrom = Number(e.target.value);
-                  setOpFromHour(nextFrom);
-                  if (opToHour < nextFrom) setOpToHour(nextFrom);
-                }}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="op-to-hour">Last Slot Hour</Label>
-              <Input
-                id="op-to-hour"
-                type="number"
-                min={opFromHour}
-                max="23"
-                value={opToHour}
-                onChange={(e) => setOpToHour(Number(e.target.value))}
-              />
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground -mt-2">
-            Generates hourly slots from {opFromHour}:00 to {Math.max(opFromHour, opToHour) + 1}:00.
-          </p>
-
-          <div className="grid gap-2">
-            <Label>Allowed Days</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {WEEK_DAYS.map((d) => {
-                const active = opDays.includes(d.id);
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() =>
-                      setOpDays((prev) =>
-                        prev.includes(d.id)
-                          ? prev.length > 1 ? prev.filter((x) => x !== d.id) : prev
-                          : [...prev, d.id].sort((a, b) => Number(a) - Number(b)),
-                      )
-                    }
-                    className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors cursor-pointer ${
-                      active
-                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                        : 'border-border/60 bg-background/60 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded-xl border border-border/60 px-3.5 py-2.5">
-            <div className="flex items-center gap-2">
-              <Video className="w-4 h-4 text-emerald-500" />
-              <div>
-                <p className="text-sm font-medium">Allow Recording (السماح بالتصوير)</p>
-                <p className="text-xs text-muted-foreground">
-                  {opRecorded ? 'Alternates Not Recorded & Recorded slots' : 'All Open Play slots will be Not Recorded'}
-                </p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant={opRecorded ? 'default' : 'outline'}
-              onClick={() => setOpRecorded(v => !v)}
-            >
-              {opRecorded ? 'Allowed ✓' : 'Not Allowed'}
-            </Button>
-          </div>
-
-          <DialogFooter className="gap-2 sm:justify-end">
-            <Button type="button" variant="outline" onClick={() => setOpenPlayModalCourt(null)} disabled={savingOpenPlay}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={savingOpenPlay}>
-              {savingOpenPlay ? 'Saving…' : 'Save Schedule'}
-            </Button>
-          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
