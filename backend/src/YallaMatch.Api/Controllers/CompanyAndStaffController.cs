@@ -230,6 +230,58 @@ public sealed class CompanyAndStaffController(
         return Ok(new { match.Id, isLadiesOnly = match.IsLadiesOnly });
     }
 
+    [HttpDelete("company-dashboard/open-matches/purge-all")]
+    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    public async Task<IActionResult> PurgeAllOpenPlay(CancellationToken ct)
+    {
+        var openMatchRecords = await db.MatchRecords
+            .Where(r => r.OpenMatchId != null)
+            .ToListAsync(ct);
+        if (openMatchRecords.Count > 0)
+        {
+            db.MatchRecords.RemoveRange(openMatchRecords);
+        }
+
+        var openMatchSlots = await db.CourtSlotUnits
+            .Where(u => u.AllocationType == "OpenMatch")
+            .ToListAsync(ct);
+        if (openMatchSlots.Count > 0)
+        {
+            db.CourtSlotUnits.RemoveRange(openMatchSlots);
+        }
+
+        var players = await db.OpenMatchPlayers.ToListAsync(ct);
+        if (players.Count > 0)
+        {
+            db.OpenMatchPlayers.RemoveRange(players);
+        }
+
+        var matches = await db.OpenMatches.ToListAsync(ct);
+        var deletedCount = matches.Count;
+        if (matches.Count > 0)
+        {
+            db.OpenMatches.RemoveRange(matches);
+        }
+
+        var templates = await db.OpenMatchTemplates.Where(t => t.IsEnabled).ToListAsync(ct);
+        foreach (var tpl in templates)
+        {
+            tpl.IsEnabled = false;
+            tpl.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+        cache?.Remove("company-overview");
+
+        return Ok(new
+        {
+            deletedOpenMatches = deletedCount,
+            deletedPlayers = players.Count,
+            releasedSlots = openMatchSlots.Count,
+            disabledTemplates = templates.Count
+        });
+    }
+
     [HttpGet("app-version")]
     [AllowAnonymous]
     public IActionResult GetAppVersion([FromServices] IConfiguration config)

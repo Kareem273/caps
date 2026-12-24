@@ -772,16 +772,34 @@ export const App: React.FC = () => {
                   <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
                   <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    exportExcelSheet(`YallaMatch-Open-Matches-${todayStamp}.xlsx`, 'Open Matches', buildOpenMatchRows());
-                    setNotice('Exported Open Matches Excel sheet.');
-                  }}
-                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Matches Excel
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm('Remove ALL old Open Play matches and disable old auto-renew templates?')) return;
+                      try {
+                        const res = await companySend<any>('/company-dashboard/open-matches/purge-all', 'DELETE');
+                        setOpenMatches([]);
+                        setNotice(`Removed ${res?.deletedOpenMatches ?? 0} Open Play match(es) and disabled ${res?.disabledTemplates ?? 0} old template(s).`);
+                      } catch (err: any) {
+                        setNotice(err?.message || 'Failed to purge Open Play.');
+                      }
+                    }}
+                    className="flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 text-red-500 px-3.5 py-2 text-xs font-semibold hover:bg-red-500/20 transition-colors cursor-pointer"
+                  >
+                    Clear All Open Play
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exportExcelSheet(`YallaMatch-Open-Matches-${todayStamp}.xlsx`, 'Open Matches', buildOpenMatchRows());
+                      setNotice('Exported Open Matches Excel sheet.');
+                    }}
+                    className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Export Matches Excel
+                  </button>
+                </div>
               </div>
 
               <form
