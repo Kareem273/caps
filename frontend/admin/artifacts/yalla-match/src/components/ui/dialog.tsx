@@ -101,7 +101,7 @@ const DialogContent = React.forwardRef<
           ...style,
         }}
         className={cn(
-          "dialog-card-popup fixed z-50 grid w-full max-w-lg gap-4 p-6 sm:rounded-2xl",
+          "dialog-card-popup fixed z-50 grid w-full max-w-lg gap-4 p-6 rounded-3xl",
           className
         )}
         {...props}

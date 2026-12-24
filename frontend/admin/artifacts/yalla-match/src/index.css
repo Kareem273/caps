@@ -830,12 +830,10 @@ html.dark .liquid-sidebar-adaptive {
    ========================================================================= */
 
 html:not(.dark) .dialog-card-popup {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.88), rgba(245, 251, 247, 0.84)) !important;
+  background: hsl(var(--card)) !important;
   color: #111827 !important;
-  border: 1px solid rgba(20, 83, 45, 0.12) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 25px 60px -15px rgba(0, 0, 0, 0.22) !important;
-  backdrop-filter: blur(26px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
 }
 
 html:not(.dark) .dialog-card-popup h2,
@@ -894,12 +892,10 @@ html:not(.dark) .dialog-card-popup td {
 }
 
 html.dark .dialog-card-popup {
-  background: linear-gradient(155deg, rgba(18, 27, 22, 0.86), rgba(9, 13, 10, 0.90)) !important;
+  background: hsl(var(--card)) !important;
   color: #f9fafb !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -15px rgba(0, 0, 0, 0.9), 0 0 28px rgba(34, 197, 94, 0.10) !important;
-  backdrop-filter: blur(28px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(155%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65) !important;
 }
 
 html.dark .dialog-card-popup h2,
