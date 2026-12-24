@@ -113,19 +113,48 @@ export const assignVenueStaff = (venueId: string, body: { email: string; passwor
 export const revokeVenueStaff = (venueId: string, adminId: string) =>
   apiAdmin<void>(`/venues/${venueId}/staff/${adminId}`, 'DELETE');
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const token = getValidToken();
-  const response = await fetch(`${API_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
-  });
+const _getCache = new Map<string, { data: unknown; expiresAt: number }>();
+const _inFlightGets = new Map<string, Promise<unknown>>();
+const GET_CACHE_TTL_MS = 30_000;
 
-  if (response.status === 401) {
-    handle401Unauthorized();
-    throw new Error('Unauthorized');
+export function clearAdminApiCache() {
+  _getCache.clear();
+  _inFlightGets.clear();
+}
+
+export async function apiGet<T>(path: string, forceRefresh = false): Promise<T> {
+  const token = getValidToken();
+  const key = `${token ?? ''}|${path}`;
+
+  if (!forceRefresh) {
+    const cached = _getCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const existing = _inFlightGets.get(key);
+    if (existing) return existing as Promise<T>;
   }
 
-  if (!response.ok) throw new Error('Unable to load data');
-  return response.json() as Promise<T>;
+  const req = (async () => {
+    const response = await fetch(`${API_URL}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+
+    if (response.status === 401) {
+      handle401Unauthorized();
+      throw new Error('Unauthorized');
+    }
+
+    if (!response.ok) throw new Error('Unable to load data');
+    const json = (await response.json()) as T;
+    _getCache.set(key, { data: json, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+    return json;
+  })().finally(() => {
+    _inFlightGets.delete(key);
+  });
+
+  _inFlightGets.set(key, req);
+  return req;
 }
 
 export async function apiAdmin<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<T> {
@@ -145,6 +174,7 @@ export async function apiAdmin<T>(path: string, method: 'POST' | 'PUT' | 'DELETE
   }
 
   if (!response.ok) throw new Error((await response.text()) || 'Request failed');
+  clearAdminApiCache();
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 
@@ -162,6 +192,7 @@ export async function apiAdminForm<T>(path: string, form: FormData, method: 'POS
   }
 
   if (!response.ok) throw new Error((await response.text()) || 'Request failed');
+  clearAdminApiCache();
   return response.json() as Promise<T>;
 }
 
