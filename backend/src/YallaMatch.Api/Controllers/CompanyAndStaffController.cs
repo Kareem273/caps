@@ -371,8 +371,8 @@ public sealed class CompanyAndStaffController(
 
         var courtStats = courts.Select(c =>
         {
-            var resHours = reservations.Where(r => r.CourtId == c.Id).Sum(r => r.ToHour - r.FromHour);
-            var openHours = openMatches.Where(m => m.CourtId == c.Id && m.Status != OpenMatchStatus.Cancelled).Sum(m => m.ToHour - m.FromHour);
+            var resHours = reservations.Where(r => r.CourtId == c.Id).Sum(r => Math.Max(1, r.ToHour - r.FromHour + 1));
+            var openHours = openMatches.Where(m => m.CourtId == c.Id && m.Status != OpenMatchStatus.Cancelled).Sum(m => Math.Max(1, m.ToHour - m.FromHour + 1));
             var bookedHours = resHours + openHours;
             var resRev = reservations.Where(r => r.CourtId == c.Id).Sum(r => r.Price);
             var openRev = openMatches.Where(m => m.CourtId == c.Id)
