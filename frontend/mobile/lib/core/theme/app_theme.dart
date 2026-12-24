@@ -376,8 +376,40 @@ class LiquidGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// Smooth staggered entrance animation for cards and list rows.
+class YallaAnimatedEntrance extends StatelessWidget {
+  final Widget child;
+  final int index;
+
+  const YallaAnimatedEntrance({
+    super.key,
+    required this.child,
+    this.index = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final delayMs = (index * 35).clamp(0, 210);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: 260 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - value) * 14),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
 /// Reusable Liquid Glass Action Button (primary emerald glow, smoked glass, or destructive glass).
-class LiquidGlassButton extends StatelessWidget {
+class LiquidGlassButton extends StatefulWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
@@ -400,7 +432,19 @@ class LiquidGlassButton extends StatelessWidget {
   });
 
   @override
+  State<LiquidGlassButton> createState() => _LiquidGlassButtonState();
+}
+
+class _LiquidGlassButtonState extends State<LiquidGlassButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final isPrimary = widget.isPrimary;
+    final isDestructive = widget.isDestructive;
+    final isLoading = widget.isLoading;
+    final borderRadius = widget.borderRadius;
+    final height = widget.height;
     final decoration = isPrimary && !isDestructive
         ? AppTheme.greenGlowButtonDecoration(borderRadius: borderRadius)
         : isDestructive
@@ -421,60 +465,77 @@ class LiquidGlassButton extends StatelessWidget {
     final r = AppResponsive.of(context);
     final scaledHeight = r.scaled(height, min: height * 0.88, max: height * 1.12);
     final fg = isPrimary && !isDestructive ? Colors.black : Colors.white;
+    final enabled = !isLoading && widget.onPressed != null;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          height: scaledHeight,
-          decoration: decoration,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(borderRadius),
-              onTap: isLoading ? null : onPressed,
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: r.scaled(14, min: 10, max: 20),
-                  ),
-                  child: isLoading
-                      ? SizedBox(
-                          width: r.scaled(22, min: 18, max: 24),
-                          height: r.scaled(22, min: 18, max: 24),
-                          child: CircularProgressIndicator(
-                            color: fg,
-                            strokeWidth: 2.5,
-                          ),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (icon != null) ...[
-                              Icon(
-                                icon,
-                                size: r.scaled(18, min: 16, max: 21),
+    return AnimatedScale(
+      scale: (_pressed && enabled) ? 0.96 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOutCubic,
+      child: AnimatedOpacity(
+        opacity: (_pressed && enabled) ? 0.88 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(borderRadius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Container(
+              height: scaledHeight,
+              decoration: decoration,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  onTap: enabled ? widget.onPressed : null,
+                  onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+                  onTapUp: (_) {
+                    if (_pressed) setState(() => _pressed = false);
+                  },
+                  onTapCancel: () {
+                    if (_pressed) setState(() => _pressed = false);
+                  },
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: r.scaled(14, min: 10, max: 20),
+                      ),
+                      child: isLoading
+                          ? SizedBox(
+                              width: r.scaled(22, min: 18, max: 24),
+                              height: r.scaled(22, min: 18, max: 24),
+                              child: CircularProgressIndicator(
                                 color: fg,
+                                strokeWidth: 2.5,
                               ),
-                              SizedBox(width: r.scaled(8, min: 6, max: 10)),
-                            ],
-                            Flexible(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: fg,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: r.scaled(15, min: 13, max: 16.5),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (widget.icon != null) ...[
+                                  Icon(
+                                    widget.icon,
+                                    size: r.scaled(18, min: 16, max: 21),
+                                    color: fg,
+                                  ),
+                                  SizedBox(width: r.scaled(8, min: 6, max: 10)),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    widget.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: fg,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: r.scaled(15, min: 13, max: 16.5),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
+                    ),
+                  ),
                 ),
               ),
             ),

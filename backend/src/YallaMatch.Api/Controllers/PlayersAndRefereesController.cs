@@ -276,6 +276,49 @@ public sealed class PlayersAndRefereesController(YallaMatchDbContext db) : Contr
         return Ok(items);
     }
 
+    [HttpGet("referee/available-matches")]
+    [Authorize(Roles = $"{nameof(UserRole.Referee)},{nameof(UserRole.SuperAdmin)}")]
+    public async Task<IActionResult> GetAvailableMatchesForReferee(CancellationToken ct)
+    {
+        var items = await db.MatchRecords
+            .AsNoTracking()
+            .Include(m => m.Court)
+            .Where(m => m.RefereeUserId == null && m.Status == MatchRecordStatus.Scheduled)
+            .OrderBy(m => m.Date)
+            .ThenBy(m => m.FromHour)
+            .Select(m => new
+            {
+                matchId = m.Id,
+                courtName = m.Court != null ? m.Court.Name : "Court",
+                m.Area,
+                m.Date,
+                m.FromHour,
+                m.ToHour,
+                isOpenMatch = m.OpenMatchId != null,
+                status = m.Status.ToString()
+            })
+            .ToListAsync(ct);
+
+        return Ok(items);
+    }
+
+    [HttpPost("referee/matches/{matchId:guid}/claim")]
+    [Authorize(Roles = $"{nameof(UserRole.Referee)},{nameof(UserRole.SuperAdmin)}")]
+    public async Task<IActionResult> ClaimMatch(Guid matchId, CancellationToken ct)
+    {
+        var userId = GetCallerSubjectId();
+        var match = await db.MatchRecords.FirstOrDefaultAsync(m => m.Id == matchId, ct);
+        if (match is null) return NotFound(new { message = "Match not found." });
+        if (match.Status != MatchRecordStatus.Scheduled)
+            return BadRequest(new { message = "Only scheduled matches can be claimed." });
+        if (match.RefereeUserId.HasValue && match.RefereeUserId != userId)
+            return Conflict(new { message = "This match was already claimed by another referee." });
+
+        match.RefereeUserId = userId;
+        await db.SaveChangesAsync(ct);
+        return Ok(new { matchId = match.Id, status = "Claimed" });
+    }
+
     [HttpPost("referee/matches/{matchId:guid}/finish")]
     [Authorize(Roles = $"{nameof(UserRole.Referee)},{nameof(UserRole.SuperAdmin)}")]
     public async Task<IActionResult> FinishMatch(Guid matchId, CancellationToken ct)

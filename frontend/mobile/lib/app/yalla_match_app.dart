@@ -63,6 +63,12 @@ class _YallahMatchAppState extends State<YallahMatchApp> {
           ],
           theme: ThemeData.dark().copyWith(
             scaffoldBackgroundColor: Colors.black,
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              },
+            ),
           ),
           home: (widget.initialAuth != null && widget.initialAuth!.token.isNotEmpty)
               ? HomePage(userId: widget.initialSession)

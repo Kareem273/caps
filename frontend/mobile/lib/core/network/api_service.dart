@@ -1225,6 +1225,37 @@ class ApiService {
     return jsonDecode(res.body) as List<dynamic>;
   }
 
+  static Future<List<dynamic>> getAvailableRefereeMatches(String refereeToken) async {
+    final res = await http
+        .get(
+          _uri('/referee/available-matches'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not load available matches'));
+    }
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<void> claimRefereeMatch(String matchId, String refereeToken) async {
+    final res = await http
+        .post(
+          _uri('/referee/matches/$matchId/claim'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $refereeToken',
+          },
+        )
+        .timeout(_defaultTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception(_extractError(res.body, 'Could not claim match'));
+    }
+  }
+
   static Future<void> finishRefereeMatch(String matchId, String refereeToken) async {
     final res = await http
         .post(
