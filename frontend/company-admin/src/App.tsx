@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
   CalendarClock,
   CalendarDays,
-  LogOut,
+  FileSpreadsheet,
   Moon,
   Play,
   Plus,
@@ -17,12 +16,25 @@ import {
   Upload,
   Users,
   Video,
-  X,
 } from 'lucide-react';
+import { CompanyNavigation, type CompanyTab } from './components/CompanyNavigation';
+import { GlassModal } from './components/GlassModal';
 import { YallaMatchLogo } from './components/yalla-logo';
-import { clearSession, companyGet, companyLogin, companySend, getRole, getToken } from './lib/company-api';
+import { clearCompanyApiCache, clearSession, companyGet, companyLogin, companySend, getRole, getToken } from './lib/company-api';
+import { exportExcelSheet, exportExcelWorkbook } from './lib/excel-export';
 
-type Tab = 'analytics' | 'courts' | 'videos' | 'tournaments' | 'notifications' | 'templates' | 'referees' | 'staff';
+type Tab = CompanyTab;
+
+const NAV_ITEMS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'courts', label: 'All Courts', icon: CalendarDays },
+  { id: 'videos', label: 'Videos & YouTube', icon: Video },
+  { id: 'tournaments', label: 'Tournaments', icon: Trophy },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'templates', label: 'Open Matches', icon: CalendarClock, adminOnly: true },
+  { id: 'referees', label: 'Referees', icon: ShieldCheck, adminOnly: true },
+  { id: 'staff', label: 'Staff', icon: Users, adminOnly: true },
+];
 
 const SPARKLINE_PATHS = [
   'M2 18 C 12 18, 16 10, 26 12 C 35 14, 41 6, 51 8 C 56 9, 60 5, 62 3',
@@ -114,10 +126,12 @@ export const App: React.FC = () => {
     localStorage.setItem('ym-company-theme', dark ? 'dark' : 'light');
   }, [dark]);
 
-  const loadData = async () => {
+  const loadData = async (forceRefresh = false) => {
     if (!getToken()) return;
+    if (forceRefresh) clearCompanyApiCache();
     setNotice(null);
     const isSuperAdmin = getRole() === 'SuperAdmin';
+    const opts = forceRefresh ? { fresh: true } : undefined;
     const [
       overviewRes,
       analyticsRes,
@@ -129,15 +143,15 @@ export const App: React.FC = () => {
       staffRes,
       openMatchesRes,
     ] = await Promise.allSettled([
-      companyGet<Record<string, number>>('/company-dashboard/overview'),
-      companyGet<any>('/staff/analytics/overview'),
-      companyGet<any[]>('/staff/videos/jobs'),
-      companyGet<any[]>('/tournaments'),
-      companyGet<any[]>('/company-dashboard/courts'),
-      companyGet<{ items: any[] }>('/company-dashboard/notifications/recent'),
-      isSuperAdmin ? companyGet<any[]>('/referees') : Promise.resolve([]),
-      isSuperAdmin ? companyGet<any[]>('/company-dashboard/staff') : Promise.resolve([]),
-      isSuperAdmin ? companyGet<any[]>('/company-dashboard/open-matches') : Promise.resolve([]),
+      companyGet<Record<string, number>>('/company-dashboard/overview', opts),
+      companyGet<any>('/staff/analytics/overview', opts),
+      companyGet<any[]>('/staff/videos/jobs', opts),
+      companyGet<any[]>('/tournaments', opts),
+      companyGet<any[]>('/company-dashboard/courts', opts),
+      companyGet<{ items: any[] }>('/company-dashboard/notifications/recent', opts),
+      isSuperAdmin ? companyGet<any[]>('/referees', opts) : Promise.resolve([]),
+      isSuperAdmin ? companyGet<any[]>('/company-dashboard/staff', opts) : Promise.resolve([]),
+      isSuperAdmin ? companyGet<any[]>('/company-dashboard/open-matches', opts) : Promise.resolve([]),
     ]);
 
     if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
@@ -156,13 +170,181 @@ export const App: React.FC = () => {
 
     const anyRejected = [overviewRes, analyticsRes, courtsRes].some((r) => r.status === 'rejected');
     if (anyRejected) {
-      setNotice('Some dashboard data failed to load. Check that the Backend API is running on http://localhost:5000 and click Refresh.');
+      setNotice('Some dashboard data failed to load. Check that the Backend API is running and click Refresh.');
     }
+  };
+
+  const refreshJobs = async () => {
+    const data = await companyGet<any[]>('/staff/videos/jobs', { fresh: true });
+    setJobs(data);
+  };
+
+  const refreshTournaments = async () => {
+    const data = await companyGet<any[]>('/tournaments', { fresh: true });
+    setTournaments(data);
+  };
+
+  const refreshOpenMatches = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/company-dashboard/open-matches', { fresh: true });
+    setOpenMatches(data);
+  };
+
+  const refreshReferees = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/referees', { fresh: true });
+    setReferees(data);
+  };
+
+  const refreshStaff = async () => {
+    if (getRole() !== 'SuperAdmin') return;
+    const data = await companyGet<any[]>('/company-dashboard/staff', { fresh: true });
+    setStaff(data);
+  };
+
+  const refreshNotifications = async () => {
+    const data = await companyGet<{ items: any[] }>('/company-dashboard/notifications/recent', { fresh: true });
+    setRecentNotifications(data.items ?? []);
+  };
+
+  const todayStamp = new Date().toISOString().slice(0, 10);
+
+  const buildProfitSummaryRows = () => [
+    { Metric: 'Period From', Value: analytics?.fromDate ?? '-' },
+    { Metric: 'Period To', Value: analytics?.toDate ?? '-' },
+    { Metric: 'Total Revenue (30d EGP)', Value: Number(analytics?.totalRevenueEgp ?? 0) },
+    { Metric: 'Booked Hours (30d)', Value: Number(analytics?.totalBookedHours ?? 0) },
+    { Metric: 'Total Venues', Value: Number(overview?.totalVenues ?? 0) },
+    { Metric: 'Total Courts', Value: Number(overview?.totalCourts ?? courts.length) },
+    { Metric: 'Total Reservations', Value: Number(overview?.totalReservations ?? 0) },
+    { Metric: 'Active Open Matches', Value: Number(overview?.activeOpenMatches ?? openMatches.length) },
+    { Metric: 'Yalla Match Tournaments', Value: Number(overview?.yallaMatchTournaments ?? tournaments.length) },
+    { Metric: 'Registered Customers', Value: Number(overview?.totalCustomers ?? 0) },
+    { Metric: 'Active Players (30d)', Value: Number(analytics?.activePlayers ?? 0) },
+    { Metric: 'Returning Players (30d)', Value: Number(analytics?.returningPlayers ?? 0) },
+    { Metric: 'Open Match Fill Rate (%)', Value: Number(analytics?.openMatchFillRatePercent ?? 0) },
+    { Metric: 'Open Match Cancel Rate (%)', Value: Number(analytics?.openMatchCancellationRatePercent ?? 0) },
+    { Metric: 'Total Staff', Value: Number(overview?.totalStaff ?? staff.length) },
+    { Metric: 'Total Referees', Value: Number(overview?.totalReferees ?? referees.length) },
+  ];
+
+  const buildCourtsRevenueRows = () => {
+    const analyticsMap = new Map<string, any>((analytics?.courts ?? []).map((c: any) => [c.courtId, c]));
+    return courts.map((c: any) => {
+      const stat = analyticsMap.get(c.id);
+      return {
+        Court: c.name,
+        Venue: c.venueName || 'Venue',
+        Area: c.place,
+        Sport: c.sportType,
+        'Hourly Price (EGP)': Number(c.price ?? 0),
+        'Booked Hours (30d)': Number(stat?.bookedHours ?? 0),
+        'Occupancy (%)': Number(stat?.occupancyPercent ?? 0),
+        'Revenue (30d EGP)': Number(stat?.revenueEgp ?? 0),
+        Status: c.isActive ? 'Active' : 'Inactive',
+        'Payment Phone': c.paymentPhone || '-',
+      };
+    });
+  };
+
+  const buildOpenMatchRows = () =>
+    openMatches.map((m: any) => {
+      const joined = Number(m.joinedCount ?? 0);
+      const price = Number(m.perPlayerPrice ?? 0);
+      return {
+        Date: m.date,
+        Time: `${m.fromHour}:00-${m.toHour + 1}:00`,
+        Title: m.title || m.courtName,
+        Court: m.courtName,
+        Venue: m.venueName || '-',
+        'Ladies Only': m.isLadiesOnly ? 'Yes' : 'No',
+        Recorded: m.isRecorded ? 'Yes' : 'No',
+        'Players Joined': joined,
+        'Max Players': Number(m.maxPlayers ?? 0),
+        'Price Per Player (EGP)': price,
+        'Estimated Revenue (EGP)': joined * price,
+        Referee: m.referee ? `${m.referee.fullName} (${m.referee.area})` : 'Unassigned',
+        Status: m.status,
+      };
+    });
+
+  const buildTournamentRows = () =>
+    tournaments.map((t: any) => {
+      const teams = Number(t.registeredTeamsCount ?? 0);
+      const fee = Number(t.teamShareAmount ?? 0);
+      return {
+        Title: t.title,
+        Format: t.format,
+        Court: t.courtName || '-',
+        Date: t.date || '-',
+        'Registered Teams': teams,
+        'Max Teams': Number(t.maxTeams ?? 0),
+        'Team Fee (EGP)': fee,
+        'Estimated Revenue (EGP)': teams * fee,
+        Status: t.status,
+      };
+    });
+
+  const buildStaffRows = () =>
+    staff.map((s: any) => ({
+      Email: s.email,
+      Role: 'Company Staff',
+      Status: s.isActive ? 'Active' : 'Inactive',
+      'Created At': s.createdAtUtc ? String(s.createdAtUtc).slice(0, 10) : '-',
+    }));
+
+  const buildRefereeRows = () =>
+    referees.map((r: any) => ({
+      'Full Name': r.fullName,
+      Email: r.email,
+      Area: r.area,
+      Status: r.isActive === false ? 'Inactive' : 'Active',
+    }));
+
+  const buildVideoJobRows = () =>
+    jobs.map((j: any) => ({
+      Title: j.title,
+      'Match ID': j.matchId,
+      Status: j.status,
+      'YouTube URL': j.youtubeUrl || '-',
+      'Created At': j.createdAtUtc ? String(j.createdAtUtc).slice(0, 10) : '-',
+    }));
+
+  const buildNotificationRows = () =>
+    recentNotifications.map((n: any) => ({
+      Title: n.title,
+      Message: n.body,
+      Audience: n.targetRole || 'All',
+      'Created At': n.createdAtUtc ? String(n.createdAtUtc).slice(0, 16).replace('T', ' ') : '-',
+    }));
+
+  const handleExportAllWorkbook = () => {
+    exportExcelWorkbook(`YallaMatch-Company-Report-${todayStamp}.xlsx`, [
+      { name: 'Profits & Summary', rows: buildProfitSummaryRows() },
+      { name: 'Courts & Revenue', rows: buildCourtsRevenueRows() },
+      { name: 'Open Matches', rows: buildOpenMatchRows() },
+      { name: 'Tournaments', rows: buildTournamentRows() },
+      { name: 'Staff', rows: buildStaffRows() },
+      { name: 'Referees', rows: buildRefereeRows() },
+      { name: 'Video Jobs', rows: buildVideoJobRows() },
+      { name: 'Notifications', rows: buildNotificationRows() },
+    ]);
+    setNotice('Exported full multi-sheet Excel workbook (.xlsx).');
   };
 
   useEffect(() => {
     if (token) void loadData();
   }, [token]);
+
+  const visibleTabs = useMemo(
+    () => NAV_ITEMS.filter((n) => !n.adminOnly || role === 'SuperAdmin'),
+    [role],
+  );
+  const handleSelectTab = useCallback((next: Tab) => setTab(next), []);
+  const handleLogout = useCallback(() => {
+    clearSession();
+    setToken(null);
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -279,86 +461,19 @@ export const App: React.FC = () => {
     );
   }
 
-  const reduceMotion = useReducedMotion();
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const mobileDockRef = React.useRef<HTMLElement | null>(null);
-  const navItems: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean }> = [
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'courts', label: 'All Courts', icon: CalendarDays },
-    { id: 'videos', label: 'Videos & YouTube', icon: Video },
-    { id: 'tournaments', label: 'Tournaments', icon: Trophy },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'templates', label: 'Open Matches', icon: CalendarClock, adminOnly: true },
-    { id: 'referees', label: 'Referees', icon: ShieldCheck, adminOnly: true },
-    { id: 'staff', label: 'Staff', icon: Users, adminOnly: true },
-  ];
-
-  const visibleTabs = navItems.filter((n) => !n.adminOnly || role === 'SuperAdmin');
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const adminEmail = localStorage.getItem('ym-company-email') || 'Company';
   const avatarInitial = adminEmail.trim().charAt(0).toUpperCase() || 'Y';
 
   return (
     <div className="liquid-dashboard-shell flex h-screen overflow-hidden bg-background">
-      {/* Desktop Floating Rounded Liquid Glass Sidebar Rail */}
-      <aside
-        aria-label="Desktop navigation sidebar"
-        className="hidden md:flex flex-col w-60 md:m-3.5 md:mr-0 md:h-[calc(100vh-1.75rem)] md:rounded-[22px] liquid-sidebar-adaptive text-sidebar-foreground z-30 overflow-hidden shrink-0 transition-colors duration-200"
-      >
-        <div className="flex h-16 items-center px-5 pt-2">
-          <YallaMatchLogo size="md" wordmarkClassName="text-[14px] tracking-[0.07em]" />
-        </div>
-
-        <div className="flex-1 overflow-y-auto py-3 px-3">
-          <nav className="space-y-1.5" role="navigation">
-            {visibleTabs.map((item) => {
-              const Icon = item.icon;
-              const isActive = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`group relative w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all duration-200 outline-none cursor-pointer ${
-                    isActive
-                      ? 'nav-link-active text-foreground dark:text-white font-semibold'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="company-desktop-active-pill"
-                      className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
-                      transition={
-                        reduceMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 }
-                      }
-                    />
-                  )}
-                  <Icon className={`relative z-10 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-500' : ''}`} />
-                  <span className="relative z-10 text-sm truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-3.5 border-t border-border/60 dark:border-white/[0.08] space-y-2.5">
-          <div className="px-2 text-xs text-muted-foreground truncate">Yalla Match HQ</div>
-          <button
-            type="button"
-            onClick={() => {
-              clearSession();
-              setToken(null);
-            }}
-            className="w-full flex items-center justify-center gap-2 rounded-full border border-border/60 dark:border-white/10 bg-card/40 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign Out
-          </button>
-        </div>
-      </aside>
+      <CompanyNavigation
+        navItems={visibleTabs}
+        activeTab={tab}
+        role={role}
+        onSelectTab={handleSelectTab}
+        onLogout={handleLogout}
+      />
 
       {/* Main Content */}
       <main className="liquid-main-surface flex-1 overflow-y-auto relative pb-24 md:pb-10">
@@ -385,7 +500,15 @@ export const App: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => void loadData()}
+                onClick={handleExportAllWorkbook}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Export All Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => void loadData(true)}
                 className="flex h-9 items-center gap-1.5 rounded-full border border-border/60 dark:border-white/10 bg-card/60 px-3 text-xs font-medium hover:bg-accent/50 transition-colors cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -418,26 +541,56 @@ export const App: React.FC = () => {
 
           {tab === 'analytics' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Company Analytics & Overview</h1>
-                <p className="text-sm text-muted-foreground">Live platform KPIs across venues, open matches, and player retention</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Company Analytics & Profits</h1>
+                  <p className="text-sm text-muted-foreground">Live platform KPIs across venues, revenue, players, and team operations</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelWorkbook(`YallaMatch-Profits-Analytics-${todayStamp}.xlsx`, [
+                      { name: 'Profits & Summary', rows: buildProfitSummaryRows() },
+                      { name: 'Courts & Revenue', rows: buildCourtsRevenueRows() },
+                    ]);
+                    setNotice('Exported Profits & Analytics Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Profits Excel
+                </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? 0}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
-                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Utilization" onClick={() => setSelectedKpi('hours')} />
-                <StatCard title="Total Revenue" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
+                <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? courts.length}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
+                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Reservations" onClick={() => setSelectedKpi('hours')} />
+                <StatCard title="Total Revenue (30d)" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
                 <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
               </div>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5">
-                <h2 className="text-base font-semibold mb-3">Court Occupancy & Revenue</h2>
-                <div className="space-y-2">
-                  {(analytics?.courts ?? []).map((c: any) => (
-                    <div key={c.courtId} className="flex items-center justify-between rounded-xl border border-border/50 px-4 py-2.5 text-sm">
-                      <span><strong>{c.venueName}</strong> — {c.courtName}</span>
-                      <span className="text-muted-foreground">{c.bookedHours}h • {c.occupancyPercent}% • <strong className="text-emerald-500">{c.revenueEgp} EGP</strong></span>
-                    </div>
-                  ))}
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold">Court Occupancy & Revenue</h2>
+                    <p className="text-xs text-muted-foreground">Live 30-day utilization across all platform courts</p>
+                  </div>
+                </div>
+                <div className="space-y-3 pt-1">
+                  {(analytics?.courts ?? []).map((c: any) => {
+                    const pct = Math.min(100, Math.max(0, Number(c.occupancyPercent ?? 0)));
+                    return (
+                      <div key={c.courtId} className="rounded-xl border border-border/50 px-4 py-3 text-sm space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span><strong>{c.venueName}</strong> — {c.courtName}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {c.bookedHours}h • {pct}% • <strong className="text-emerald-600 dark:text-emerald-400">{c.revenueEgp} EGP</strong>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -445,11 +598,23 @@ export const App: React.FC = () => {
 
           {tab === 'courts' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
-                <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
+                  <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Courts-${todayStamp}.xlsx`, 'Courts & Revenue', buildCourtsRevenueRows());
+                    setNotice('Exported Courts & Revenue Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Courts Excel
+                </button>
               </div>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {courts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No courts loaded yet.</p>
                 ) : (
@@ -476,12 +641,24 @@ export const App: React.FC = () => {
 
           {tab === 'videos' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Match Videos & YouTube Queue</h1>
-                <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Match Videos & YouTube Queue</h1>
+                  <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Video-Jobs-${todayStamp}.xlsx`, 'Video Jobs', buildVideoJobRows());
+                    setNotice('Exported Video Jobs Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Videos Excel
+                </button>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!matchId || !videoTitle || !videoFile) return;
@@ -496,7 +673,7 @@ export const App: React.FC = () => {
                   });
                   setNotice('Video queued for background YouTube upload.');
                   setVideoTitle('');
-                  await loadData();
+                  await refreshJobs();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Match ID (UUID)" value={matchId} onChange={(e) => setMatchId(e.target.value)} />
@@ -506,7 +683,7 @@ export const App: React.FC = () => {
                   <Upload className="h-4 w-4" /> Queue Upload
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 <h2 className="text-base font-semibold mb-2">Upload Jobs</h2>
                 {jobs.map((j) => (
                   <button
@@ -525,12 +702,24 @@ export const App: React.FC = () => {
 
           {tab === 'tournaments' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Yalla Match Tournaments</h1>
-                <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Yalla Match Tournaments</h1>
+                  <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Tournaments-${todayStamp}.xlsx`, 'Tournaments', buildTournamentRows());
+                    setNotice('Exported Tournaments Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Tournaments Excel
+                </button>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/tournaments/company', 'POST', {
@@ -545,7 +734,7 @@ export const App: React.FC = () => {
                   });
                   setNotice('Yalla Match tournament created.');
                   setTTitle('');
-                  await loadData();
+                  await refreshTournaments();
                 }}
               >
                 <select className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" value={tCourtId} onChange={(e) => setTCourtId(e.target.value)}>
@@ -560,7 +749,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Create Tournament
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {tournaments.map((t) => (
                   <button
                     key={t.id}
@@ -578,13 +767,25 @@ export const App: React.FC = () => {
 
           {tab === 'templates' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
-                <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Open Matches ({openMatches.length})</h1>
+                  <p className="text-sm text-muted-foreground">Consecutive 1-hour Football Open Play slots generated daily, alternating Not Recorded then Recorded (e.g., 20:00–21:00 Not Recorded, 21:00–22:00 Recorded).</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Open-Matches-${todayStamp}.xlsx`, 'Open Matches', buildOpenMatchRows());
+                    setNotice('Exported Open Matches Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Matches Excel
+                </button>
               </div>
 
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-4"
+                data-slot="card" className="rounded-[20px] border p-5 space-y-4"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
@@ -603,7 +804,7 @@ export const App: React.FC = () => {
                     daysOfWeekCsv: '0,1,2,3,4,5,6',
                   });
                   setNotice(`Open Play schedule saved (${fromH}:00–${toH + 1}:00 consecutive alternating slots).`);
-                  await loadData();
+                  await refreshOpenMatches();
                 }}
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -701,7 +902,7 @@ export const App: React.FC = () => {
                 </div>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-3">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
                 <h2 className="text-base font-semibold">Active Open Matches ({openMatches.length})</h2>
                 {openMatches.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No open matches yet. Waiting for Football court owners to approve Open Play.</p>
@@ -742,7 +943,9 @@ export const App: React.FC = () => {
                                   ? 'Marked as Ladies Only (بنات فقط).'
                                   : 'Changed to Mixed / All players.',
                               );
-                              await loadData();
+                              setOpenMatches((prev) =>
+                                prev.map((item) => (item.id === m.id ? { ...item, isLadiesOnly: !m.isLadiesOnly } : item)),
+                              );
                             } catch (err: any) {
                               setNotice(err?.message || 'Failed to update Ladies Only status.');
                             }
@@ -769,7 +972,9 @@ export const App: React.FC = () => {
                               await companySend(`/open-matches/${m.id}/admin-cancel`, 'POST');
                               setNotice(`Cancelled open match on ${m.date} and issued refunds.`);
                               setSelectedOpenMatch(null);
-                              await loadData();
+                              setOpenMatches((prev) =>
+                                prev.map((item) => (item.id === m.id ? { ...item, status: 'Cancelled' } : item)),
+                              );
                             }}
                             className="rounded-full border border-red-500/30 bg-red-500/10 text-red-400 px-3 py-1 text-xs font-semibold cursor-pointer"
                           >
@@ -786,15 +991,31 @@ export const App: React.FC = () => {
 
           {tab === 'referees' && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Referees ({referees.length})</h1>
+                  <p className="text-sm text-muted-foreground">Manage match referees and coverage areas</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Referees-${todayStamp}.xlsx`, 'Referees', buildRefereeRows());
+                    setNotice('Exported Referees Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Referees Excel
+                </button>
+              </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 flex flex-wrap gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/referees', 'POST', { fullName: refName, email: refEmail, password: 'Ref@12345', area: refArea });
                   setRefName('');
                   setRefEmail('');
                   setNotice(`Referee added to area ${refArea}.`);
-                  await loadData();
+                  await refreshReferees();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Full Name" value={refName} onChange={(e) => setRefName(e.target.value)} />
@@ -804,7 +1025,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Referee
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {referees.map((r) => (
                   <button
                     key={r.userId}
@@ -822,15 +1043,31 @@ export const App: React.FC = () => {
 
           {tab === 'staff' && (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Company Staff ({staff.length})</h1>
+                  <p className="text-sm text-muted-foreground">Manage staff accounts and operational access</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Staff-${todayStamp}.xlsx`, 'Staff', buildStaffRows());
+                    setNotice('Exported Staff Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Staff Excel
+                </button>
+              </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 flex flex-wrap gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/company-dashboard/staff', 'POST', { fullName: staffName, email: staffEmail, password: 'Staff@12345' });
                   setStaffName('');
                   setStaffEmail('');
                   setNotice('Staff account created.');
-                  await loadData();
+                  await refreshStaff();
                 }}
               >
                 <input className="rounded-xl border border-border bg-background/70 px-3 py-2 text-sm" placeholder="Full Name" value={staffName} onChange={(e) => setStaffName(e.target.value)} />
@@ -839,7 +1076,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Staff
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {staff.map((s) => (
                   <div key={s.userId} className="flex items-center justify-between rounded-xl border border-border/50 px-4 py-2.5 text-sm">
                     <span>{s.email}</span>
@@ -852,8 +1089,24 @@ export const App: React.FC = () => {
 
           {tab === 'notifications' && (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">Broadcast Notifications ({recentNotifications.length})</h1>
+                  <p className="text-sm text-muted-foreground">Send announcements to players and referees</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportExcelSheet(`YallaMatch-Notifications-${todayStamp}.xlsx`, 'Notifications', buildNotificationRows());
+                    setNotice('Exported Notifications Excel sheet.');
+                  }}
+                  className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-3.5 py-2 text-xs font-semibold hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" /> Export Notifications Excel
+                </button>
+              </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const res = await companySend<any>('/company-dashboard/notifications/broadcast', 'POST', {
@@ -865,7 +1118,7 @@ export const App: React.FC = () => {
                   setNotifTitle('');
                   setNotifBody('');
                   setNotice(`Notification sent to ${res.sentCount} ${res.targetRole} user(s).`);
-                  await loadData();
+                  await refreshNotifications();
                 }}
               >
                 <label className="text-xs text-muted-foreground">
@@ -908,7 +1161,7 @@ export const App: React.FC = () => {
                 </button>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 <h2 className="text-base font-semibold">Recent Notifications ({recentNotifications.length})</h2>
                 {recentNotifications.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No notifications sent yet.</p>
@@ -995,7 +1248,9 @@ export const App: React.FC = () => {
                   await companySend(`/open-matches/${selectedOpenMatch.id}/admin-cancel`, 'POST');
                   setNotice(`Cancelled open match on ${selectedOpenMatch.date} and issued refunds.`);
                   setSelectedOpenMatch(null);
-                  await loadData();
+                  setOpenMatches((prev) =>
+                    prev.map((item) => (item.id === selectedOpenMatch.id ? { ...item, status: 'Cancelled' } : item)),
+                  );
                 }}
                 className="rounded-full border border-red-500/40 bg-red-500/15 text-red-400 px-4 py-2 text-xs font-semibold cursor-pointer"
               >
@@ -1290,102 +1545,11 @@ export const App: React.FC = () => {
           )}
         </GlassModal>
       )}
-
-      {/* Mobile Floating Liquid Glass Bottom Navigation Bar */}
-      <nav
-        ref={mobileDockRef}
-        aria-label="Mobile floating navigation bar"
-        onPointerDown={(e) => {
-          setIsScrubbing(true);
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        }}
-        onPointerUp={() => setIsScrubbing(false)}
-        onPointerCancel={() => setIsScrubbing(false)}
-        className={`md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-md rounded-full p-1.5 liquid-mobile-dock flex items-center justify-between transition-transform duration-200 ${
-          isScrubbing ? 'scale-[1.022]' : 'scale-100'
-        }`}
-      >
-        {visibleTabs.map((item) => {
-          const Icon = item.icon;
-          const isActive = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              aria-label={item.label}
-              title={item.label}
-              className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 outline-none cursor-pointer ${
-                isActive
-                  ? 'nav-link-active text-foreground dark:text-white'
-                  : 'text-foreground/65 dark:text-white/65 hover:text-foreground'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="company-mobile-active-pill"
-                  animate={reduceMotion ? undefined : { scale: isScrubbing ? [1.08, 1.06] : 1 }}
-                  className="absolute inset-0 rounded-full beveled-active-glass-frame pointer-events-none"
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : {
-                          layout: { type: 'spring', stiffness: 250, damping: 19, mass: 0.95 },
-                          scale: { type: 'spring', stiffness: 300, damping: 20 },
-                        }
-                  }
-                />
-              )}
-              <Icon className={`relative z-10 h-4 w-4 ${isActive ? 'text-emerald-500' : ''}`} />
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 };
 
-function GlassModal({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl rounded-3xl border border-emerald-500/35 bg-card/95 backdrop-blur-xl p-6 shadow-2xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold tracking-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 hover:bg-accent/50 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
+const StatCard = React.memo(function StatCard({
   title,
   value,
   icon,
@@ -1401,22 +1565,27 @@ function StatCard({
   return (
     <button
       type="button"
+      data-slot="card"
       onClick={onClick}
-      className="w-full text-left rounded-2xl border border-border/70 bg-card/75 backdrop-blur-md p-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors cursor-pointer"
+      className="w-full text-left rounded-[20px] border border-white/60 dark:border-white/[0.09] p-5 card-hover-glow transition-all duration-150 group cursor-pointer"
     >
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15">{icon}</span>
-          <span className="text-xs font-medium text-muted-foreground">{title}</span>
+      <div className="flex items-center justify-between gap-2 pb-1.5">
+        <p className="text-xs font-medium text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+          {title}
+        </p>
+        <div className="p-1.5 bg-emerald-500/12 rounded-lg text-emerald-600 dark:text-emerald-400">
+          {icon}
         </div>
-        <KpiSparkline seed={title} />
       </div>
-      <div className="flex items-baseline justify-between">
-        <div className="text-2xl font-bold tracking-tight">{value}</div>
-        <span className="rounded-full bg-emerald-500/15 text-emerald-500 px-2.5 py-0.5 text-[11px] font-semibold">
+      <h2 className="text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums text-foreground">
+        {value}
+      </h2>
+      <div className="mt-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+        <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-2.5 py-0.5 text-[11px] font-semibold truncate">
           {pill}
         </span>
+        <KpiSparkline seed={title} />
       </div>
     </button>
   );
-}
+});

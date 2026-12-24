@@ -54,7 +54,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/75 backdrop-blur-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-300",
+      "fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-150",
       className
     )}
     {...props}
@@ -101,7 +101,7 @@ const DialogContent = React.forwardRef<
           ...style,
         }}
         className={cn(
-          "dialog-card-popup fixed z-50 grid w-full max-w-lg gap-4 p-6 sm:rounded-2xl",
+          "dialog-card-popup fixed z-50 grid w-full max-w-lg gap-4 p-6 rounded-3xl",
           className
         )}
         {...props}

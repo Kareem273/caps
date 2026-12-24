@@ -16,7 +16,7 @@ export function ChartModalWrapper({ children, title, reservations }: ChartModalW
           {children}
         </div>
       </DialogTrigger>
-      <DialogContent className="max-w-4xl max-h-[84vh] overflow-hidden flex flex-col z-50">
+      <DialogContent className="max-w-xl max-h-[75vh] overflow-hidden flex flex-col z-50">
         <DetailsModalBody title={title} reservations={reservations} />
       </DialogContent>
     </Dialog>

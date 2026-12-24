@@ -55,9 +55,9 @@ export function StatCard({ title, value, icon, trend, trendUp, pillText, pillTon
     <Dialog>
       <DialogTrigger asChild>
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.32, delay }}
+          initial={{ opacity: 0.92 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.12 }}
         >
           <Card className="cursor-pointer card-hover-glow transition-all duration-150 group">
             <CardContent className="p-5">
@@ -101,7 +101,7 @@ export function StatCard({ title, value, icon, trend, trendUp, pillText, pillTon
           </Card>
         </motion.div>
       </DialogTrigger>
-      <DialogContent className="max-w-4xl max-h-[84vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-xl max-h-[75vh] overflow-hidden flex flex-col">
         <DetailsModalBody
           title={title}
           icon={icon}

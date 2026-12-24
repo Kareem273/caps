@@ -672,31 +672,23 @@ html.dark .liquid-mobile-dock {
 }
 
 .dialog-card-popup[data-state='open'] {
-  animation: dialog-popup-from-card 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: dialog-popup-from-card 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: center center;
 }
 
 .dialog-card-popup[data-state='closed'] {
-  animation: dialog-popup-to-card 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: dialog-popup-to-card 90ms cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: center center;
 }
 
 @keyframes dialog-popup-from-card {
   0% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--card-origin-x, 0px)), calc(-50% + var(--card-origin-y, 0px))) scale(0.3);
-    filter: blur(10px);
-    border-radius: 2rem;
-  }
-  45% {
-    opacity: 0.95;
-    filter: blur(2px);
+    transform: translate(-50%, -50%) scale(0.97);
   }
   100% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
-    filter: blur(0px);
-    border-radius: 1rem;
   }
 }
 
@@ -704,14 +696,10 @@ html.dark .liquid-mobile-dock {
   0% {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
-    filter: blur(0px);
-    border-radius: 1rem;
   }
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--card-origin-x, 0px)), calc(-50% + var(--card-origin-y, 0px))) scale(0.3);
-    filter: blur(8px);
-    border-radius: 2rem;
+    transform: translate(-50%, -50%) scale(0.97);
   }
 }
 
@@ -736,11 +724,11 @@ html.dark .liquid-mobile-dock {
 }
 
 .dark .liquid-topbar {
-  background: linear-gradient(145deg, rgba(16, 30, 22, 0.72), rgba(10, 19, 14, 0.78)) !important;
+  background: linear-gradient(145deg, rgba(16, 30, 22, 0.85), rgba(10, 19, 14, 0.90)) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px rgba(0, 0, 0, 0.42) !important;
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 24px rgba(0, 0, 0, 0.36) !important;
+  backdrop-filter: blur(10px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
 }
 
 .dark .liquid-main-surface {
@@ -748,36 +736,32 @@ html.dark .liquid-mobile-dock {
 }
 
 .dark .liquid-glass-card {
-  background: linear-gradient(145deg, rgba(18, 32, 23, 0.72), rgba(10, 18, 13, 0.78)) !important;
+  background: linear-gradient(145deg, rgba(18, 32, 23, 0.90), rgba(10, 18, 13, 0.94)) !important;
   border-color: rgba(255, 255, 255, 0.09) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 16px 38px -10px rgba(0, 0, 0, 0.65) !important;
-  backdrop-filter: blur(22px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 26px -10px rgba(0, 0, 0, 0.55) !important;
 }
 
 /* Full light-mode Liquid Glass support for [data-slot="card"] */
 html:not(.dark) [data-slot="card"] {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(244, 250, 246, 0.72)) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94), rgba(244, 250, 246, 0.88)) !important;
   border-color: rgba(15, 92, 51, 0.10) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 30px -10px rgba(16, 72, 39, 0.10) !important;
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 10px 24px -10px rgba(16, 72, 39, 0.08) !important;
 }
 
 html:not(.dark) .liquid-sidebar-adaptive {
-  background: linear-gradient(175deg, rgba(255, 255, 255, 0.82) 0%, rgba(250, 250, 250, 0.86) 100%);
+  background: linear-gradient(175deg, rgba(255, 255, 255, 0.88) 0%, rgba(250, 250, 250, 0.92) 100%);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.10);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.09);
 }
 
 html.dark .liquid-sidebar-adaptive {
-  background: linear-gradient(175deg, rgba(255, 255, 255, 0.05) 0%, rgba(10, 12, 11, 0.84) 100%) !important;
+  background: linear-gradient(175deg, rgba(16, 26, 20, 0.88) 0%, rgba(10, 12, 11, 0.94) 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
-  box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.52);
 }
 
 .dark .login-shell {
@@ -832,10 +816,8 @@ html.dark .liquid-sidebar-adaptive {
 
 .dark [data-slot="card"] {
   border-color: rgba(255, 255, 255, 0.08) !important;
-  background: linear-gradient(145deg, rgba(17, 30, 22, 0.72), rgba(9, 17, 12, 0.78)) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 36px -10px rgba(0, 0, 0, 0.56) !important;
-  backdrop-filter: blur(22px) saturate(155%);
-  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  background: linear-gradient(145deg, rgba(17, 30, 22, 0.90), rgba(9, 17, 12, 0.94)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 26px -10px rgba(0, 0, 0, 0.50) !important;
 }
 
 .dark table tr.hover\:bg-muted\/40:hover,
@@ -848,12 +830,10 @@ html.dark .liquid-sidebar-adaptive {
    ========================================================================= */
 
 html:not(.dark) .dialog-card-popup {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.88), rgba(245, 251, 247, 0.84)) !important;
+  background: hsl(var(--card)) !important;
   color: #111827 !important;
-  border: 1px solid rgba(20, 83, 45, 0.12) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 25px 60px -15px rgba(0, 0, 0, 0.22) !important;
-  backdrop-filter: blur(26px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
 }
 
 html:not(.dark) .dialog-card-popup h2,
@@ -912,12 +892,10 @@ html:not(.dark) .dialog-card-popup td {
 }
 
 html.dark .dialog-card-popup {
-  background: linear-gradient(155deg, rgba(18, 27, 22, 0.86), rgba(9, 13, 10, 0.90)) !important;
+  background: hsl(var(--card)) !important;
   color: #f9fafb !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px -15px rgba(0, 0, 0, 0.9), 0 0 28px rgba(34, 197, 94, 0.10) !important;
-  backdrop-filter: blur(28px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(155%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65) !important;
 }
 
 html.dark .dialog-card-popup h2,
