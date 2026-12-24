@@ -562,13 +562,9 @@ export const App: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard title="Venues / Courts" value={`${overview?.totalVenues ?? 0} / ${overview?.totalCourts ?? courts.length}`} icon={<BarChart3 className="h-4 w-4 text-emerald-500" />} pill="Active" onClick={() => setSelectedKpi('courts')} />
-                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Utilization" onClick={() => setSelectedKpi('hours')} />
+                <StatCard title="Booked Hours (30d)" value={`${analytics?.totalBookedHours ?? 0}h`} icon={<CalendarClock className="h-4 w-4 text-emerald-500" />} pill="Reservations" onClick={() => setSelectedKpi('hours')} />
                 <StatCard title="Total Revenue (30d)" value={`${analytics?.totalRevenueEgp ?? 0} EGP`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill="Verified" onClick={() => setSelectedKpi('revenue')} />
                 <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
-                <StatCard title="Registered Players" value={`${overview?.totalCustomers ?? 0}`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.returningPlayers ?? 0} returning`} />
-                <StatCard title="Total Reservations" value={`${overview?.totalReservations ?? 0}`} icon={<CalendarDays className="h-4 w-4 text-emerald-500" />} pill={`${overview?.activeOpenMatches ?? openMatches.length} open`} />
-                <StatCard title="Company Team" value={`${overview?.totalStaff ?? staff.length} Staff`} icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />} pill={`${overview?.totalReferees ?? referees.length} Referees`} />
-                <StatCard title="Tournaments & Cancel" value={`${overview?.yallaMatchTournaments ?? tournaments.length} Cups`} icon={<Trophy className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.openMatchCancellationRatePercent ?? 0}% cancel`} />
               </div>
 
               <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
