@@ -72,7 +72,7 @@ class _RefereeMatchesPageState extends State<RefereeMatchesPage> {
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
-                      '${m['date']} (${m['fromHour']}:00-${m['toHour']}:00) • ${m['status']}',
+                      '${m['date']} (${m['fromHour']}:00-${(int.tryParse(m['toHour']?.toString() ?? '') ?? 0) + 1}:00) • ${m['status']}',
                       style: const TextStyle(color: Colors.white60),
                     ),
                     trailing: const Icon(Icons.chevron_right, color: Colors.white70),

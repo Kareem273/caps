@@ -31,8 +31,8 @@ const NAV_ITEMS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ cla
   { id: 'videos', label: 'Videos & YouTube', icon: Video },
   { id: 'tournaments', label: 'Tournaments', icon: Trophy },
   { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'templates', label: 'Open Matches', icon: CalendarClock, adminOnly: true },
-  { id: 'referees', label: 'Referees', icon: ShieldCheck, adminOnly: true },
+  { id: 'templates', label: 'Open Matches', icon: CalendarClock },
+  { id: 'referees', label: 'Referees', icon: ShieldCheck },
   { id: 'staff', label: 'Staff', icon: Users, adminOnly: true },
 ];
 
@@ -141,9 +141,9 @@ export const App: React.FC = () => {
       companyGet<any[]>('/tournaments', opts),
       companyGet<any[]>('/company-dashboard/courts', opts),
       companyGet<{ items: any[] }>('/company-dashboard/notifications/recent', opts),
-      isSuperAdmin ? companyGet<any[]>('/referees', opts) : Promise.resolve([]),
+      companyGet<any[]>('/referees', opts),
       isSuperAdmin ? companyGet<any[]>('/company-dashboard/staff', opts) : Promise.resolve([]),
-      isSuperAdmin ? companyGet<any[]>('/company-dashboard/open-matches', opts) : Promise.resolve([]),
+      companyGet<any[]>('/company-dashboard/open-matches', opts),
     ]);
 
     if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
@@ -176,13 +176,11 @@ export const App: React.FC = () => {
   };
 
   const refreshOpenMatches = async () => {
-    if (getRole() !== 'SuperAdmin') return;
     const data = await companyGet<any[]>('/company-dashboard/open-matches', { fresh: true });
     setOpenMatches(data);
   };
 
   const refreshReferees = async () => {
-    if (getRole() !== 'SuperAdmin') return;
     const data = await companyGet<any[]>('/referees', { fresh: true });
     setReferees(data);
   };
@@ -898,6 +896,7 @@ export const App: React.FC = () => {
                   <FileSpreadsheet className="h-3.5 w-3.5" /> Export Referees Excel
                 </button>
               </div>
+              {role === 'SuperAdmin' && (
               <form
                 data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
@@ -916,6 +915,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Referee
                 </button>
               </form>
+              )}
               <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {referees.map((r) => (
                   <button
@@ -1093,6 +1093,49 @@ export const App: React.FC = () => {
             ) : (
               <span className="text-amber-400">No referee assigned yet for this area/slot.</span>
             )}
+          </div>
+          <div className="rounded-xl border border-border/50 p-3 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-foreground">Assign Referee (تعيين الحكم)</span>
+              <span className="text-muted-foreground">
+                {selectedOpenMatch.referee ? `${selectedOpenMatch.referee.fullName} (${selectedOpenMatch.referee.area})` : 'Unassigned'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                className="flex-1 rounded-xl border border-border bg-background/70 px-3 py-2 text-xs text-foreground"
+                value={selectedOpenMatch.referee?.userId || ''}
+                onChange={async (e) => {
+                  const refereeUserId = e.target.value || null;
+                  try {
+                    const res = await companySend<any>(
+                      `/company-dashboard/open-matches/${selectedOpenMatch.id}/assign-referee`,
+                      'PUT',
+                      { refereeUserId },
+                    );
+                    const nextRef = res?.referee ?? null;
+                    setSelectedOpenMatch((prev: any) => (prev ? { ...prev, referee: nextRef } : prev));
+                    setOpenMatches((prev) =>
+                      prev.map((m) => (m.id === selectedOpenMatch.id ? { ...m, referee: nextRef } : m)),
+                    );
+                    setNotice(
+                      nextRef
+                        ? `Assigned referee ${nextRef.fullName} to ${selectedOpenMatch.courtName}.`
+                        : `Unassigned referee from ${selectedOpenMatch.courtName}.`,
+                    );
+                  } catch (err: any) {
+                    setNotice(err?.message || 'Failed to assign referee.');
+                  }
+                }}
+              >
+                <option value="">-- Unassigned --</option>
+                {referees.map((r) => (
+                  <option key={r.userId} value={r.userId}>
+                    {r.fullName} ({r.area})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             <h4 className="text-sm font-semibold">Joined Players ({selectedOpenMatch.players?.length ?? 0})</h4>

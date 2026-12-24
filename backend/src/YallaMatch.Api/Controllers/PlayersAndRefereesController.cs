@@ -166,7 +166,7 @@ public sealed class PlayersAndRefereesController(YallaMatchDbContext db) : Contr
     }
 
     [HttpGet("referees")]
-    [Authorize(Roles = nameof(UserRole.SuperAdmin))]
+    [Authorize(Roles = $"{nameof(UserRole.SuperAdmin)},{nameof(UserRole.Staff)}")]
     public async Task<IActionResult> ListReferees([FromQuery] string? area = null, CancellationToken ct = default)
     {
         var q = db.RefereeProfiles.AsNoTracking();

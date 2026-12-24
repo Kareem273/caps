@@ -8,6 +8,7 @@ import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
 import 'package:yalla_match/core/utils/phone_validation.dart';
 import 'package:yalla_match/features/courts/presentation/home_page.dart';
+import 'package:yalla_match/features/profile/presentation/referee_matches_page.dart';
 import 'package:yalla_match/shared/widgets/liquid_glass_nav_bar.dart';
 import 'package:yalla_match/shared/widgets/yalla_ui_kit.dart';
 
@@ -124,6 +125,21 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
         (route) => false,
       );
     } catch (e) {
+      if (!_isSignUp) {
+        try {
+          final staffRes = await ApiService.adminLogin(email, password);
+          final role = (staffRes['role'] ?? staffRes['Role'] ?? '').toString().toLowerCase();
+          final token = (staffRes['token'] ?? staffRes['Token'] ?? '').toString();
+          if (role == 'referee' && token.isNotEmpty) {
+            if (!mounted) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => RefereeMatchesPage(refereeToken: token)),
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
       });

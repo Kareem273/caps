@@ -230,6 +230,83 @@ public sealed class CompanyAndStaffController(
         return Ok(new { match.Id, isLadiesOnly = match.IsLadiesOnly });
     }
 
+    public sealed record AssignOpenMatchRefereeRequest(Guid? RefereeUserId);
+
+    [HttpPut("company-dashboard/open-matches/{openMatchId:guid}/assign-referee")]
+    [Authorize(Roles = $"{nameof(UserRole.SuperAdmin)},{nameof(UserRole.Staff)}")]
+    public async Task<IActionResult> AssignOpenMatchReferee(Guid openMatchId, [FromBody] AssignOpenMatchRefereeRequest req, CancellationToken ct)
+    {
+        var openMatch = await db.OpenMatches
+            .Include(m => m.Court)
+            .ThenInclude(c => c.Venue)
+            .FirstOrDefaultAsync(m => m.Id == openMatchId, ct);
+        if (openMatch is null) return NotFound(new { message = "Open match not found." });
+
+        RefereeProfile? referee = null;
+        if (req.RefereeUserId.HasValue && req.RefereeUserId.Value != Guid.Empty)
+        {
+            referee = await db.RefereeProfiles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.SubjectId == req.RefereeUserId.Value && r.IsActive, ct);
+            if (referee is null)
+                return NotFound(new { message = "Active referee not found." });
+        }
+
+        var matchRecord = await db.MatchRecords.FirstOrDefaultAsync(mr => mr.OpenMatchId == openMatchId, ct);
+        if (matchRecord is null)
+        {
+            var area = !string.IsNullOrWhiteSpace(openMatch.Court?.Venue?.Place)
+                ? openMatch.Court!.Venue!.Place!
+                : (openMatch.Court?.Place ?? "General");
+            matchRecord = new MatchRecord
+            {
+                Id = Guid.NewGuid(),
+                OpenMatchId = openMatch.Id,
+                VenueId = openMatch.VenueId,
+                CourtId = openMatch.CourtId,
+                Area = area,
+                Date = openMatch.Date,
+                FromHour = openMatch.FromHour,
+                ToHour = openMatch.ToHour,
+                RefereeUserId = referee?.SubjectId,
+                Status = MatchRecordStatus.Scheduled,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            db.MatchRecords.Add(matchRecord);
+        }
+        else
+        {
+            matchRecord.RefereeUserId = referee?.SubjectId;
+        }
+
+        if (referee is not null)
+        {
+            db.AppNotifications.Add(new AppNotification
+            {
+                RecipientUserId = referee.SubjectId,
+                Type = "REFEREE_ASSIGNED",
+                Title = "New Match Assigned",
+                Body = $"You were assigned to {openMatch.Court?.Name ?? "Court"} on {openMatch.Date} ({openMatch.FromHour}:00 - {openMatch.ToHour + 1}:00).",
+                ReferenceId = matchRecord.Id.ToString(),
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            openMatchId = openMatch.Id,
+            referee = referee is null ? null : new
+            {
+                userId = referee.SubjectId,
+                fullName = referee.FullName,
+                email = referee.Email,
+                area = referee.Area
+            }
+        });
+    }
+
     [HttpDelete("company-dashboard/open-matches/purge-all")]
     [Authorize(Roles = nameof(UserRole.SuperAdmin))]
     public async Task<IActionResult> PurgeAllOpenPlay(CancellationToken ct)
