@@ -4,6 +4,7 @@ import 'package:yalla_match/core/localization/app_language.dart';
 import 'package:yalla_match/core/session/customer_session.dart';
 import 'package:yalla_match/core/theme/app_theme.dart';
 import 'package:yalla_match/core/theme/responsive.dart';
+import 'package:yalla_match/core/updates/app_update_service.dart';
 import 'package:yalla_match/features/auth/presentation/player_account_page.dart';
 import 'package:yalla_match/features/courts/presentation/home_page.dart';
 import 'package:yalla_match/features/open_matches/presentation/open_matches_page.dart';
@@ -435,39 +436,97 @@ class YallaAccountButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = AppResponsive.of(context);
     final btnSize = r.scaled(38, min: 34, max: 44);
-    return ValueListenableBuilder<CustomerAuthProfile?>(
-      valueListenable: CustomerSession.authNotifier,
-      builder: (context, auth, _) {
-        final isSignedIn = auth != null;
-        return GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const PlayerAccountPage()),
+    return ValueListenableBuilder<AppUpdateInfo?>(
+      valueListenable: AppUpdateService.pendingUpdateNotifier,
+      builder: (context, pendingUpdate, _) {
+        return ValueListenableBuilder<CustomerAuthProfile?>(
+          valueListenable: CustomerSession.authNotifier,
+          builder: (context, auth, _) {
+            final isSignedIn = auth != null;
+            final accountBtn = GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PlayerAccountPage()),
+                );
+              },
+              child: Container(
+                width: btnSize,
+                height: btnSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSignedIn
+                      ? AppTheme.turfGreen.withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.05),
+                  border: Border.all(
+                    color: isSignedIn
+                        ? AppTheme.turfGreen.withValues(alpha: 0.50)
+                        : Colors.white.withValues(alpha: 0.13),
+                  ),
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    color: isSignedIn ? AppTheme.turfGreenLight : Colors.white,
+                    size: r.scaled(20, min: 18, max: 23),
+                  ),
+                ),
+              ),
+            );
+
+            if (pendingUpdate == null) {
+              return accountBtn;
+            }
+
+            return LiquidGlassBarSurface(
+              borderRadius: 999,
+              showHighlight: false,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      AppUpdateService.showPendingUpdateDialog(context);
+                    },
+                    child: Container(
+                      height: btnSize - 4,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: AppTheme.turfGreen.withValues(alpha: 0.22),
+                        border: Border.all(
+                          color: AppTheme.turfGreenLight.withValues(alpha: 0.50),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.system_update_rounded,
+                            color: AppTheme.turfGreenLight,
+                            size: r.scaled(14, min: 12, max: 16),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'v${pendingUpdate.latestVersion}',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: r.scaled(11, min: 10, max: 12.5),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  accountBtn,
+                ],
+              ),
             );
           },
-          child: Container(
-            width: btnSize,
-            height: btnSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isSignedIn
-                  ? AppTheme.turfGreen.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.05),
-              border: Border.all(
-                color: isSignedIn
-                    ? AppTheme.turfGreen.withValues(alpha: 0.50)
-                    : Colors.white.withValues(alpha: 0.13),
-              ),
-            ),
-            child: Center(
-              child: Icon(
-                Icons.person_outline_rounded,
-                color: isSignedIn ? AppTheme.turfGreenLight : Colors.white,
-                size: r.scaled(20, min: 18, max: 23),
-              ),
-            ),
-          ),
         );
       },
     );
