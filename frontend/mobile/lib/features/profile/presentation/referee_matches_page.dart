@@ -72,7 +72,8 @@ class _RefereeMatchesPageState extends State<RefereeMatchesPage> {
     return Scaffold(
       backgroundColor: AppTheme.bg,
       extendBody: true,
-      body: YallaPitchBackdrop(
+      body: Container(
+        decoration: AppTheme.ambientBackgroundDecoration(),
         child: SafeArea(
           bottom: false,
           child: Column(
@@ -254,7 +255,8 @@ class _RefereeMatchesPageState extends State<RefereeMatchesPage> {
               ),
             );
           },
-        ),
+        );
+        },
       ),
     );
   }
@@ -345,7 +347,8 @@ class _RefereeMatchesPageState extends State<RefereeMatchesPage> {
               ),
             );
           },
-        ),
+        );
+        },
       ),
     );
   }
@@ -522,7 +525,8 @@ class _RefereeResultEditorPageState extends State<_RefereeResultEditorPage> {
     final isFinished = _status == 'Finished';
     return Scaffold(
       backgroundColor: AppTheme.bg,
-      body: YallaPitchBackdrop(
+      body: Container(
+        decoration: AppTheme.ambientBackgroundDecoration(),
         child: SafeArea(
           child: Column(
             children: [
