@@ -382,15 +382,30 @@ export const App: React.FC = () => {
                 <StatCard title="Open Match Fill Rate" value={`${analytics?.openMatchFillRatePercent ?? 0}%`} icon={<Users className="h-4 w-4 text-emerald-500" />} pill={`${analytics?.activePlayers ?? 0} active`} onClick={() => setSelectedKpi('openMatches')} />
               </div>
 
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5">
-                <h2 className="text-base font-semibold mb-3">Court Occupancy & Revenue</h2>
-                <div className="space-y-2">
-                  {(analytics?.courts ?? []).map((c: any) => (
-                    <div key={c.courtId} className="flex items-center justify-between rounded-xl border border-border/50 px-4 py-2.5 text-sm">
-                      <span><strong>{c.venueName}</strong> — {c.courtName}</span>
-                      <span className="text-muted-foreground">{c.bookedHours}h • {c.occupancyPercent}% • <strong className="text-emerald-500">{c.revenueEgp} EGP</strong></span>
-                    </div>
-                  ))}
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-semibold">Court Occupancy & Revenue</h2>
+                    <p className="text-xs text-muted-foreground">Live 30-day utilization across all platform courts</p>
+                  </div>
+                </div>
+                <div className="space-y-3 pt-1">
+                  {(analytics?.courts ?? []).map((c: any) => {
+                    const pct = Math.min(100, Math.max(0, Number(c.occupancyPercent ?? 0)));
+                    return (
+                      <div key={c.courtId} className="rounded-xl border border-border/50 px-4 py-3 text-sm space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span><strong>{c.venueName}</strong> — {c.courtName}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {c.bookedHours}h • {pct}% • <strong className="text-emerald-600 dark:text-emerald-400">{c.revenueEgp} EGP</strong>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -402,7 +417,7 @@ export const App: React.FC = () => {
                 <h1 className="text-2xl font-bold tracking-tight">All Platform Courts ({courts.length})</h1>
                 <p className="text-sm text-muted-foreground">Every court across all venues in Yalla Match</p>
               </div>
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {courts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No courts loaded yet.</p>
                 ) : (
@@ -434,7 +449,7 @@ export const App: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Upload footage; background worker trims via ffmpeg and links MatchVideo</p>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!matchId || !videoTitle || !videoFile) return;
@@ -459,7 +474,7 @@ export const App: React.FC = () => {
                   <Upload className="h-4 w-4" /> Queue Upload
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 <h2 className="text-base font-semibold mb-2">Upload Jobs</h2>
                 {jobs.map((j) => (
                   <button
@@ -483,7 +498,7 @@ export const App: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Company-hosted leagues and knockout cups</p>
               </div>
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/tournaments/company', 'POST', {
@@ -513,7 +528,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Create Tournament
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {tournaments.map((t) => (
                   <button
                     key={t.id}
@@ -537,7 +552,7 @@ export const App: React.FC = () => {
               </div>
 
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-4"
+                data-slot="card" className="rounded-[20px] border p-5 space-y-4"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const targetCourtId = tplCourtId || courts.find((c) => c.sportType === 'Football')?.id || '';
@@ -654,7 +669,7 @@ export const App: React.FC = () => {
                 </div>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-3">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-3">
                 <h2 className="text-base font-semibold">Active Open Matches ({openMatches.length})</h2>
                 {openMatches.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No open matches yet. Waiting for Football court owners to approve Open Play.</p>
@@ -740,7 +755,7 @@ export const App: React.FC = () => {
           {tab === 'referees' && (
             <div className="space-y-4">
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 flex flex-wrap gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/referees', 'POST', { fullName: refName, email: refEmail, password: 'Ref@12345', area: refArea });
@@ -757,7 +772,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Referee
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {referees.map((r) => (
                   <button
                     key={r.userId}
@@ -776,7 +791,7 @@ export const App: React.FC = () => {
           {tab === 'staff' && (
             <div className="space-y-4">
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 flex flex-wrap gap-3"
+                data-slot="card" className="rounded-[20px] border p-5 flex flex-wrap gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await companySend('/company-dashboard/staff', 'POST', { fullName: staffName, email: staffEmail, password: 'Staff@12345' });
@@ -792,7 +807,7 @@ export const App: React.FC = () => {
                   <Plus className="h-4 w-4" /> Add Staff
                 </button>
               </form>
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 {staff.map((s) => (
                   <div key={s.userId} className="flex items-center justify-between rounded-xl border border-border/50 px-4 py-2.5 text-sm">
                     <span>{s.email}</span>
@@ -806,7 +821,7 @@ export const App: React.FC = () => {
           {tab === 'notifications' && (
             <div className="space-y-5">
               <form
-                className="rounded-2xl border border-border/70 bg-card/90 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+                data-slot="card" className="rounded-[20px] border p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const res = await companySend<any>('/company-dashboard/notifications/broadcast', 'POST', {
@@ -861,7 +876,7 @@ export const App: React.FC = () => {
                 </button>
               </form>
 
-              <div className="rounded-2xl border border-border/70 bg-card/90 p-5 space-y-2">
+              <div data-slot="card" className="rounded-[20px] border p-5 space-y-2">
                 <h2 className="text-base font-semibold">Recent Notifications ({recentNotifications.length})</h2>
                 {recentNotifications.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No notifications sent yet.</p>
@@ -1263,21 +1278,26 @@ const StatCard = React.memo(function StatCard({
   return (
     <button
       type="button"
+      data-slot="card"
       onClick={onClick}
-      className="w-full text-left rounded-2xl border border-border/70 bg-card/90 p-4 hover:border-emerald-500/40 hover:bg-emerald-500/[0.03] transition-colors cursor-pointer"
+      className="w-full text-left rounded-[20px] border border-white/60 dark:border-white/[0.09] p-5 card-hover-glow transition-all duration-150 group cursor-pointer"
     >
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15">{icon}</span>
-          <span className="text-xs font-medium text-muted-foreground">{title}</span>
+      <div className="flex items-center justify-between gap-2 pb-1.5">
+        <p className="text-xs font-medium text-muted-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+          {title}
+        </p>
+        <div className="p-1.5 bg-emerald-500/12 rounded-lg text-emerald-600 dark:text-emerald-400">
+          {icon}
         </div>
-        <KpiSparkline seed={title} />
       </div>
-      <div className="flex items-baseline justify-between">
-        <div className="text-2xl font-bold tracking-tight">{value}</div>
-        <span className="rounded-full bg-emerald-500/15 text-emerald-500 px-2.5 py-0.5 text-[11px] font-semibold">
+      <h2 className="text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums text-foreground">
+        {value}
+      </h2>
+      <div className="mt-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+        <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-2.5 py-0.5 text-[11px] font-semibold truncate">
           {pill}
         </span>
+        <KpiSparkline seed={title} />
       </div>
     </button>
   );
